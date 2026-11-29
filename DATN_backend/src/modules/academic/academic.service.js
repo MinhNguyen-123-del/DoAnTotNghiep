@@ -10,6 +10,7 @@ const Curriculum = require("../curriculums/curriculum.model");
 const CurriculumVersion = require("../curriculums/curriculum-version.model");
 const CurriculumSubject = require("../curriculums/curriculum-subject.model");
 const AcademicLeave = require("./leave/academic-leave.model");
+const attendanceService = require("../attendance/attendance.service");
 // =====================================================
 // 1. KIỂM TRA ID
 // =====================================================
@@ -957,10 +958,7 @@ const createAcademicRecord = async (data) => {
         subject,
         semester,
         attemptNumber = 1,
-        finalScore10,
-        gradePoint4,
-        includedInGPA = true,
-        isPassed
+        finalScore10
     } = data;
 
     // 1. Kiểm tra ID
@@ -971,6 +969,7 @@ const createAcademicRecord = async (data) => {
     // 2. Kiểm tra dữ liệu điểm
     if (
         typeof finalScore10 !== "number" ||
+        !Number.isFinite(finalScore10) ||
         finalScore10 < 0 ||
         finalScore10 > 10
     ) {
@@ -978,26 +977,10 @@ const createAcademicRecord = async (data) => {
     }
 
     if (
-        typeof gradePoint4 !== "number" ||
-        gradePoint4 < 0 ||
-        gradePoint4 > 4
-    ) {
-        throw new Error("Điểm hệ 4 phải từ 0 đến 4");
-    }
-
-    if (typeof isPassed !== "boolean") {
-        throw new Error("isPassed phải là true hoặc false");
-    }
-
-    if (
         !Number.isInteger(attemptNumber) ||
         attemptNumber < 1
     ) {
         throw new Error("Số lần học phải là số nguyên dương");
-    }
-
-    if (typeof includedInGPA !== "boolean") {
-        throw new Error("includedInGPA phải là boolean");
     }
 
     // 3. Kiểm tra hồ sơ và chương trình đào tạo
@@ -1020,6 +1003,19 @@ const createAcademicRecord = async (data) => {
         );
     }
 
+    const subjectData = await Subject.findById(subject)
+        .select("isIncludedInGPA");
+
+    if (!subjectData) {
+        throw new Error("Khong tim thay mon hoc");
+    }
+
+    // Backend tu quy doi diem va xac dinh dat/truot.
+    // Admin khong duoc tu truyen gia tri diem he 4 hoac trang thai dat.
+    const gradePoint4 = convertScore10ToGradePoint4(finalScore10);
+    const isPassed = gradePoint4 >= 1.0;
+    const includedInGPA = subjectData.isIncludedInGPA;
+
     // 5. Kiểm tra học kỳ tồn tại
     const existingSemester = await Semester.findById(semester);
 
@@ -1027,7 +1023,27 @@ const createAcademicRecord = async (data) => {
         throw new Error("Không tìm thấy học kỳ");
     }
 
-    // 6. Kiểm tra trùng lần học
+    // 6. Kiem tra dieu kien du thi theo chuyen can.
+    // Du lieu diem danh duoc tinh lai truc tiep moi lan nhap diem,
+    // do do viec sua diem danh se duoc phan anh ngay.
+    const examEligibility = await attendanceService.getStudentExamEligibility(
+        student,
+        subject,
+        semester
+    );
+
+    if (!examEligibility.eligible) {
+        const error = new Error(
+            "Sinh vien khong du dieu kien du thi do vuot gioi han chuyen can"
+        );
+
+        error.statusCode = 422;
+        error.details = examEligibility;
+
+        throw error;
+    }
+
+    // 7. Kiểm tra trùng lần học
     const existingRecord = await AcademicRecord.findOne({
         student,
         subject,
@@ -1040,14 +1056,14 @@ const createAcademicRecord = async (data) => {
         );
     }
 
-    // 7. Lấy tín chỉ từ chương trình đào tạo
+    // 8. Lấy tín chỉ từ chương trình đào tạo
     const creditsSnapshot = Number(curriculumSubject.credits);
 
     if (!Number.isFinite(creditsSnapshot) || creditsSnapshot <= 0) {
         throw new Error("Số tín chỉ của môn học không hợp lệ");
     }
 
-    // 8. Lưu kết quả học tập
+    // 9. Lưu kết quả học tập
     const record = await AcademicRecord.create({
         student,
         subject,
@@ -1062,6 +1078,40 @@ const createAcademicRecord = async (data) => {
     });
 
     return record;
+};
+
+// =====================================================
+// 15. KIEM TRA DIEU KIEN DU THI THEO CHUYEN CAN
+// =====================================================
+
+const getExamEligibility = async (studentId, subjectId, semesterId) => {
+    return attendanceService.getStudentExamEligibility(
+        studentId,
+        subjectId,
+        semesterId
+    );
+};
+
+// =====================================================
+// 16. QUY DOI DIEM HE 10 SANG HE 4
+// =====================================================
+
+const convertScore10ToGradePoint4 = (score10) => {
+    const score = Number(score10);
+
+    if (!Number.isFinite(score) || score < 0 || score > 10) {
+        throw new Error("Diem he 10 phai tu 0 den 10");
+    }
+
+    if (score >= 8.5) return 4.0;
+    if (score >= 8.0) return 3.5;
+    if (score >= 7.0) return 3.0;
+    if (score >= 6.5) return 2.5;
+    if (score >= 5.5) return 2.0;
+    if (score >= 5.0) return 1.5;
+    if (score >= 4.0) return 1.0;
+
+    return 0;
 };
 
 // =====================================================
@@ -1080,5 +1130,7 @@ module.exports = {
     getStudyProgress,
     checkInternshipEligibility,
     checkGraduationProjectEligibility,
-    createAcademicRecord
+    createAcademicRecord,
+    getExamEligibility,
+    convertScore10ToGradePoint4
 };

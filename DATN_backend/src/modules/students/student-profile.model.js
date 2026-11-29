@@ -68,7 +68,12 @@ const studentProfileSchema = new mongoose.Schema(
             type: String,
             required: true
         },
-
+// Lớp hành chính của sinh viên
+        administrativeClass: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "AdministrativeClass",
+            default: null
+},
         admissionYear: {
             type: Number,
             required: true
@@ -111,5 +116,8 @@ const StudentProfile = mongoose.model(
     "StudentProfile",
     studentProfileSchema
 );
-
+studentProfileSchema.index({
+    administrativeClass: 1,
+    academicStatus: 1
+});
 module.exports = StudentProfile;

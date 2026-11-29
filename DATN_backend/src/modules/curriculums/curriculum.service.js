@@ -7,6 +7,11 @@ const CurriculumVersion = require("./curriculum-version.model");
 const CurriculumSubject = require("./curriculum-subject.model");
 const Prerequisite = require("./prerequisite.model");
 const Subject = require("../academic/models/subject.model");
+const StudentProfile = require("../students/student-profile.model");
+const AdministrativeClass = require("../administrative-class/administrative-class.model");
+const AcademicRecord = require("../academic/models/academic-record.model");
+const CourseClass = require("../attendance/models/course-class.model");
+const PlannedCourse = require("../study-plans/models/planned-course.model");
 
 // =====================================================
 // 1. HAM HO TRO
@@ -64,13 +69,34 @@ const ensureDraftVersion = (version) => {
 // =====================================================
 
 const createFaculty = async (data) => {
+    if (typeof data?.facultyCode !== "string" || !data.facultyCode.trim() || typeof data?.name !== "string" || !data.name.trim()) {
+        throw createError("Mã khoa và tên khoa là bắt buộc");
+    }
     try {
-        const faculty = await Faculty.create(data);
+        const faculty = await Faculty.create({ facultyCode: data.facultyCode.trim(), name: data.name.trim() });
 
         return faculty;
     } catch (error) {
         handleDuplicateError(error);
     }
+};
+
+const updateFacultyName = async (id, name) => {
+    validateObjectId(id, "Mã khoa");
+    if (typeof name !== "string" || !name.trim()) throw createError("Tên khoa không được để trống");
+    const faculty = await Faculty.findByIdAndUpdate(id, { name: name.trim() }, { new: true, runValidators: true });
+    if (!faculty) throw createError("Không tìm thấy khoa", 404);
+    return faculty;
+};
+
+const deleteFaculty = async (id) => {
+    const faculty = await findDocumentOrThrow(Faculty, id, "khoa");
+    const [major, student] = await Promise.all([
+        Major.exists({ faculty: faculty._id }),
+        StudentProfile.exists({ "faculty.code": faculty.facultyCode })
+    ]);
+    if (major || student) throw createError("Không thể xóa khoa đang được ngành hoặc hồ sơ sinh viên sử dụng", 409);
+    await faculty.deleteOne();
 };
 
 const getFaculties = async () => {
@@ -86,15 +112,36 @@ const getFaculties = async () => {
 // =====================================================
 
 const createMajor = async (data) => {
-    await findDocumentOrThrow(Faculty, data.faculty, "khoa");
+    if (typeof data?.majorCode !== "string" || !data.majorCode.trim() || typeof data?.name !== "string" || !data.name.trim()) throw createError("Mã ngành và tên ngành là bắt buộc");
+    const faculty = await findDocumentOrThrow(Faculty, data.faculty, "khoa");
+    if (faculty.status !== "active") throw createError("Khoa không hoạt động", 409);
 
     try {
-        const major = await Major.create(data);
+        const major = await Major.create({ majorCode: data.majorCode.trim(), name: data.name.trim(), faculty: faculty._id });
 
         return major;
     } catch (error) {
         handleDuplicateError(error);
     }
+};
+
+const updateMajorName = async (id, name) => {
+    validateObjectId(id, "Mã ngành");
+    if (typeof name !== "string" || !name.trim()) throw createError("Tên ngành không được để trống");
+    const major = await Major.findByIdAndUpdate(id, { name: name.trim() }, { new: true, runValidators: true });
+    if (!major) throw createError("Không tìm thấy ngành", 404);
+    return major;
+};
+
+const deleteMajor = async (id) => {
+    const major = await findDocumentOrThrow(Major, id, "ngành");
+    const references = await Promise.all([
+        Curriculum.exists({ $or: [{ major: major._id }, { majorCode: major.majorCode }] }),
+        AdministrativeClass.exists({ major: major._id }),
+        StudentProfile.exists({ "major.code": major.majorCode })
+    ]);
+    if (references.some(Boolean)) throw createError("Không thể xóa ngành đang được chương trình, lớp hoặc hồ sơ sinh viên sử dụng", 409);
+    await major.deleteOne();
 };
 
 const getMajors = async (facultyId) => {
@@ -117,13 +164,35 @@ const getMajors = async (facultyId) => {
 // =====================================================
 
 const createSubject = async (data) => {
+    if (typeof data?.subjectCode !== "string" || !data.subjectCode.trim() || typeof data?.subjectName !== "string" || !data.subjectName.trim() || typeof data.credits !== "number" || !Number.isFinite(data.credits) || data.credits < 0) throw createError("Mã môn, tên môn và số tín chỉ không âm là bắt buộc");
     try {
-        const subject = await Subject.create(data);
+        const subject = await Subject.create({ subjectCode: data.subjectCode.trim(), subjectName: data.subjectName.trim(), credits: data.credits });
 
         return subject;
     } catch (error) {
         handleDuplicateError(error);
     }
+};
+
+const updateSubjectName = async (id, subjectName) => {
+    validateObjectId(id, "Mã môn học");
+    if (typeof subjectName !== "string" || !subjectName.trim()) throw createError("Tên môn học không được để trống");
+    const subject = await Subject.findByIdAndUpdate(id, { subjectName: subjectName.trim() }, { new: true, runValidators: true });
+    if (!subject) throw createError("Không tìm thấy môn học", 404);
+    return subject;
+};
+
+const deleteSubject = async (id) => {
+    const subject = await findDocumentOrThrow(Subject, id, "môn học");
+    const references = await Promise.all([
+        AcademicRecord.exists({ subject: subject._id }),
+        CourseClass.exists({ subject: subject._id }),
+        PlannedCourse.exists({ subject: subject._id }),
+        CurriculumSubject.exists({ $or: [{ subject: subject._id }, { prerequisites: subject._id }] }),
+        Prerequisite.exists({ $or: [{ subject: subject._id }, { prerequisiteSubject: subject._id }] })
+    ]);
+    if (references.some(Boolean)) throw createError("Không thể xóa môn học đang được sử dụng trong chương trình, lớp, kết quả hoặc kế hoạch học tập", 409);
+    await subject.deleteOne();
 };
 
 const getSubjects = async () => {
@@ -139,12 +208,13 @@ const getSubjects = async () => {
 // =====================================================
 
 const createCurriculum = async (data) => {
+    if (typeof data?.curriculumCode !== "string" || !data.curriculumCode.trim() || typeof data?.name !== "string" || !data.name.trim()) throw createError("Mã và tên chương trình là bắt buộc");
     if (data.major) {
         await findDocumentOrThrow(Major, data.major, "nganh");
     }
 
     try {
-        const curriculum = await Curriculum.create(data);
+        const curriculum = await Curriculum.create({ curriculumCode: data.curriculumCode.trim(), name: data.name.trim(), major: data.major || null, description: typeof data.description === "string" ? data.description.trim() : "" });
 
         return curriculum;
     } catch (error) {
@@ -167,11 +237,21 @@ const getCurriculums = async () => {
     return curriculums;
 };
 
+const updateCurriculum = async (id, data) => {
+    const curriculum = await findDocumentOrThrow(Curriculum, id, "chương trình");
+    if (typeof data?.name !== "string" || !data.name.trim()) throw createError("Tên chương trình là bắt buộc");
+    curriculum.name = data.name.trim();
+    if (typeof data.description === "string") curriculum.description = data.description.trim();
+    await curriculum.save();
+    return curriculum;
+};
+
 // =====================================================
 // 6. QUAN LY PHIEN BAN CHUONG TRINH
 // =====================================================
 
 const createCurriculumVersion = async (data) => {
+    if (!data || [data.versionCode, data.name, data.cohort].some((value) => typeof value !== "string" || !value.trim()) || typeof data.totalCreditsRequired !== "number" || !Number.isFinite(data.totalCreditsRequired) || data.totalCreditsRequired < 0) throw createError("Mã, tên, khóa và tổng tín chỉ không âm là bắt buộc");
     await findDocumentOrThrow(
         Curriculum,
         data.curriculum,
@@ -179,7 +259,7 @@ const createCurriculumVersion = async (data) => {
     );
 
     try {
-        const version = await CurriculumVersion.create(data);
+        const version = await CurriculumVersion.create({ curriculum: data.curriculum, versionCode: data.versionCode.trim(), name: data.name.trim(), cohort: data.cohort.trim(), totalCreditsRequired: data.totalCreditsRequired, status: "draft" });
 
         return version;
     } catch (error) {
@@ -204,6 +284,34 @@ const getCurriculumVersions = async (curriculumId) => {
     return versions;
 };
 
+const updateVersionStatus = async (id, status) => {
+    const transitions = { draft: ["active"], active: ["retired"], retired: ["archived"], archived: [] };
+    const version = await findDocumentOrThrow(CurriculumVersion, id, "phiên bản");
+    if (!transitions[version.status]?.includes(status)) throw createError("Không thể chuyển phiên bản sang trạng thái này", 409);
+    if (status === "active") {
+        const entries = await CurriculumSubject.find({ curriculumVersion: id }).populate("subject", "status").lean();
+        if (!Number.isFinite(version.totalCreditsRequired) || version.totalCreditsRequired <= 0) throw createError("Cần đặt tín chỉ yêu cầu tốt nghiệp lớn hơn 0 trước khi áp dụng", 409);
+        if (!entries.length) throw createError("Chương trình chưa có môn học", 409);
+        if (entries.some((entry) => !entry.subject || entry.subject.status !== "active")) throw createError("Chương trình có môn học không tồn tại hoặc đã ngừng hoạt động", 409);
+        const listed = entries.reduce((sum, entry) => sum + Number(entry.credits || 0), 0);
+        const required = entries.reduce((sum, entry) => sum + (entry.isRequired ? Number(entry.credits || 0) : 0), 0);
+        if (listed < version.totalCreditsRequired) throw createError(`Tổng tín chỉ môn học còn thiếu ${version.totalCreditsRequired - listed} so với yêu cầu tốt nghiệp`, 409);
+        if (required > version.totalCreditsRequired) throw createError("Tín chỉ môn bắt buộc vượt quá tín chỉ yêu cầu tốt nghiệp", 409);
+    }
+    const updated = await CurriculumVersion.findOneAndUpdate({ _id: id, status: version.status }, { $set: { status } }, { new: true, runValidators: true });
+    if (!updated) throw createError("Trạng thái phiên bản đã thay đổi, vui lòng tải lại", 409);
+    return updated;
+};
+
+const updateVersionCredits = async (id, totalCreditsRequired) => {
+    const version = await findDocumentOrThrow(CurriculumVersion, id, "phiên bản");
+    ensureDraftVersion(version);
+    if (typeof totalCreditsRequired !== "number" || !Number.isFinite(totalCreditsRequired) || totalCreditsRequired < 0) throw createError("Tổng tín chỉ yêu cầu phải là số không âm");
+    const result = await CurriculumVersion.findOneAndUpdate({ _id: id, status: "draft" }, { $set: { totalCreditsRequired } }, { new: true, runValidators: true });
+    if (!result) throw createError("Phiên bản không còn là bản nháp", 409);
+    return result;
+};
+
 const getCurriculumVersionDetail = async (versionId) => {
     validateObjectId(versionId, "Curriculum Version ID");
 
@@ -224,7 +332,7 @@ const getCurriculumVersionDetail = async (versionId) => {
     const subjects = await CurriculumSubject.find({
         curriculumVersion: versionId
     })
-        .populate("subject", "subjectCode subjectName credits")
+        .populate("subject", "subjectCode subjectName credits status")
         .sort({ recommendedSemester: 1, createdAt: 1 })
         .lean();
 
@@ -288,7 +396,7 @@ const addSubjectToCurriculumVersion = async (versionId, data) => {
 
     ensureDraftVersion(version);
 
-    await findDocumentOrThrow(
+    const subject = await findDocumentOrThrow(
         Subject,
         data.subject,
         "mon hoc"
@@ -296,42 +404,46 @@ const addSubjectToCurriculumVersion = async (versionId, data) => {
 
     try {
         const curriculumSubject = await CurriculumSubject.create({
-            ...data,
+            subject: subject._id,
+            credits: subject.credits,
+            isRequired: data.isRequired !== false,
+            recommendedSemester: data.recommendedSemester || null,
+            requirementType: data.requirementType || "normal",
             curriculum: version.curriculum,
             curriculumVersion: version._id
         });
-
-        // Tính lại tổng tín chỉ các môn bắt buộc
-        const result = await CurriculumSubject.aggregate([
-            {
-                $match: {
-                    curriculumVersion: version._id,
-                    isRequired: true
-                }
-            },
-            {
-                $group: {
-                    _id: null,
-                    totalCredits: { $sum: "$credits" }
-                }
-            }
-        ]);
-
-        const totalCredits = result[0]?.totalCredits || 0;
-
-        // Cập nhật tổng tín chỉ của phiên bản
-        await CurriculumVersion.findByIdAndUpdate(
-            version._id,
-            {
-                totalCreditsRequired: totalCredits
-            }
-        );
 
         return curriculumSubject;
 
     } catch (error) {
         handleDuplicateError(error);
     }
+};
+
+const updateVersionSubject = async (versionId, entryId, data) => {
+    const version = await findDocumentOrThrow(CurriculumVersion, versionId, "phiên bản");
+    ensureDraftVersion(version);
+    validateObjectId(entryId, "Mã môn trong chương trình");
+    if (typeof data.isRequired !== "boolean") throw createError("Loại môn học không hợp lệ");
+    const semester = data.recommendedSemester;
+    if (semester != null && (!Number.isInteger(semester) || semester < 1)) throw createError("Học kỳ khuyến nghị phải là số nguyên dương");
+    const entry = await CurriculumSubject.findOneAndUpdate({ _id: entryId, curriculumVersion: versionId }, { $set: { isRequired: data.isRequired, recommendedSemester: semester ?? null } }, { new: true, runValidators: true });
+    if (!entry) throw createError("Không tìm thấy môn trong phiên bản", 404);
+    return entry;
+};
+
+const removeVersionSubject = async (versionId, entryId) => {
+    const version = await findDocumentOrThrow(CurriculumVersion, versionId, "phiên bản");
+    ensureDraftVersion(version);
+    validateObjectId(entryId, "Mã môn trong chương trình");
+    const entry = await CurriculumSubject.findOne({ _id: entryId, curriculumVersion: versionId });
+    if (!entry) throw createError("Không tìm thấy môn trong phiên bản", 404);
+    const [prerequisite, embedded] = await Promise.all([
+        Prerequisite.exists({ curriculumVersion: versionId, $or: [{ subject: entry.subject }, { prerequisiteSubject: entry.subject }] }),
+        CurriculumSubject.exists({ curriculumVersion: versionId, prerequisites: entry.subject })
+    ]);
+    if (prerequisite || embedded) throw createError("Môn đang có liên kết tiên quyết; hãy xử lý liên kết trước", 409);
+    await entry.deleteOne();
 };
 
 
@@ -479,16 +591,27 @@ const removePrerequisite = async (versionId, prerequisiteId) => {
 module.exports = {
     createFaculty,
     getFaculties,
+    updateFacultyName,
+    deleteFaculty,
     createMajor,
     getMajors,
+    updateMajorName,
+    deleteMajor,
     createSubject,
     getSubjects,
+    updateSubjectName,
+    deleteSubject,
     createCurriculum,
     getCurriculums,
+    updateCurriculum,
     createCurriculumVersion,
     getCurriculumVersions,
+    updateVersionStatus,
+    updateVersionCredits,
     getCurriculumVersionDetail,
     addSubjectToCurriculumVersion,
+    updateVersionSubject,
+    removeVersionSubject,
     addPrerequisite,
     removePrerequisite
 };

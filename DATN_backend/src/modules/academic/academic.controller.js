@@ -233,6 +233,28 @@ const createAcademicRecord = async (req, res, next) => {
 };
 
 // =====================================================
+// 10. KIEM TRA DIEU KIEN DU THI THEO CHUYEN CAN
+// =====================================================
+
+const getExamEligibility = async (req, res, next) => {
+    try {
+        const result = await academicService.getExamEligibility(
+            req.params.studentId,
+            req.query.subjectId,
+            req.query.semesterId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Kiem tra dieu kien du thi thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
 // EXPORT CONTROLLER
 // =====================================================
 
@@ -246,6 +268,7 @@ module.exports = {
     getStudentStudyProgress,
     getInternshipEligibility,
     getGraduationProjectEligibility,
-    createAcademicRecord
+    createAcademicRecord,
+    getExamEligibility
 };
 

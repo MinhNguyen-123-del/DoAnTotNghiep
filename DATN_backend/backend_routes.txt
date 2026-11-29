@@ -1,0 +1,1604 @@
+﻿
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\academic.routes.js
+========================================
+
+const express = require("express");
+const authenticate = require("../../middlewares/auth.middleware");
+const { requirePermission } = require(
+    "../../middlewares/permission.middleware"
+);
+const { checkStudentAccess } = require(
+    "../../middlewares/student-access.middleware"
+);
+// Import Controller xá»­ lĂ½ nghiá»‡p vá»¥ há»c táº­p
+const academicController = require("./academic.controller");
+
+// Import Schema vĂ  Middleware kiá»ƒm tra dá»¯ liá»‡u Ä‘áº§u vĂ o
+const {
+    studentIdParamsSchema,
+    semesterParamsSchema,
+    subjectHistoryParamsSchema,
+    validateParams
+} = require("./academic.validation");
+
+// Khá»Ÿi táº¡o Router cá»§a phĂ¢n há»‡ Academic
+const router = express.Router();
+
+const protectAcademicRead = [
+    authenticate,
+    requirePermission("academic:read"),
+    checkStudentAccess()
+];
+
+// 1. API tá»•ng quan há»c táº­p cá»§a sinh viĂªn
+// GET /api/academic/students/:studentId/summary
+router.get(
+    "/students/:studentId/summary",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentSummary
+);
+
+// 2. API xem GPA cá»§a sinh viĂªn
+// GET /api/academic/students/:studentId/gpa
+router.get(
+    "/students/:studentId/gpa",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentGPA
+);
+
+// 3. API xem tĂ­n chá»‰ tĂ­ch lÅ©y
+// GET /api/academic/students/:studentId/credits
+router.get(
+    "/students/:studentId/credits",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentCredits
+);
+
+// 4. API xem káº¿t quáº£ há»c táº­p theo há»c ká»³
+// GET /api/academic/students/:studentId/semesters/:semesterId
+router.get(
+    "/students/:studentId/semesters/:semesterId",
+    validateParams(semesterParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentSemesterResults
+);
+
+// 5. API xem lá»‹ch sá»­ há»c láº¡i cá»§a mĂ´n há»c
+// GET /api/academic/students/:studentId/subjects/:subjectId/history
+router.get(
+    "/students/:studentId/subjects/:subjectId/history",
+    validateParams(subjectHistoryParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentSubjectHistory
+);
+
+// 6. API xem tiáº¿n Ä‘á»™ Ä‘Ă o táº¡o
+// GET /api/academic/students/:studentId/progress
+router.get(
+    "/students/:studentId/progress",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentStudyProgress
+);
+
+// 7. API kiem tra dieu kien thuc tap
+// GET /api/academic/students/:studentId/eligibility/internship
+router.get(
+    "/students/:studentId/eligibility/internship",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getInternshipEligibility
+);
+
+// 8. API kiem tra dieu kien lam do an tot nghiep
+// GET /api/academic/students/:studentId/eligibility/graduation-project
+router.get(
+    "/students/:studentId/eligibility/graduation-project",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getGraduationProjectEligibility
+);
+
+// 9. API kiem tra dieu kien du thi theo chuyen can
+// GET /api/academic/students/:studentId/exam-eligibility?subjectId=...&semesterId=...
+router.get(
+    "/students/:studentId/exam-eligibility",
+    authenticate,
+    requirePermission("academic:read"),
+    checkStudentAccess(),
+    academicController.getExamEligibility
+);
+
+// =====================================================
+// 10. API NHáº¬P Káº¾T QUáº¢ Há»ŒC Táº¬P
+// POST /api/academic/records
+// Chá»‰ Admin Ä‘Æ°á»£c phĂ©p nháº­p Ä‘iá»ƒm
+// =====================================================
+
+router.post(
+    "/records",
+    authenticate,
+    requirePermission("academic:write"),
+    checkStudentAccess({ source: "body", field: "student" }),
+    academicController.createAcademicRecord
+);
+
+// Xuáº¥t Router Ä‘á»ƒ app.js Ä‘Äƒng kĂ½
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\student-semester-progress.routes.js
+========================================
+const express = require("express");
+
+const authenticate = require("../../middlewares/auth.middleware");
+const { authorize } = require("../../middlewares/role.middleware");
+const controller = require(
+    "./student-semester-progress.controller"
+);
+
+const router = express.Router();
+
+// Chi admin quan ly tien do hoc ky cua sinh vien.
+router.use(authenticate);
+router.use(authorize("admin"));
+
+// PUT /api/academic/student-semester-progresses
+router.put("/", controller.saveStudentSemesterProgress);
+
+// GET /api/academic/student-semester-progresses/students/:studentId
+router.get(
+    "/students/:studentId",
+    controller.getStudentSemesterProgresses
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\exam-schedule\exam-schedule.routes.js
+========================================
+
+const express = require("express");
+const router = express.Router();
+
+const authenticate = require(
+    "../../../middlewares/auth.middleware"
+);
+
+const controller = require("./exam-schedule.controller");
+const validation = require("./exam-schedule.validation");
+
+// Middleware kiá»ƒm tra dá»¯ liá»‡u Joi
+const validate = (schema, source = "body") => {
+    return (req, res, next) => {
+        const { error, value } = schema.validate(
+            req[source],
+            {
+                abortEarly: false,
+                stripUnknown: true,
+                convert: true
+            }
+        );
+
+        if (error) {
+            return res.status(400).json({
+                success: false,
+                message: "Dá»¯ liá»‡u khĂ´ng há»£p lá»‡",
+                errors: error.details.map(
+                    (item) => item.message
+                )
+            });
+        }
+
+        if (source === "body") {
+            req.body = value;
+        } else if (source === "query") {
+            req.validatedQuery = value;
+        } else if (source === "params") {
+            req.validatedParams = value;
+        }
+
+        next();
+    };
+};
+
+// Middleware phĂ¢n quyá»n
+const allowRoles = (...roles) => {
+    return (req, res, next) => {
+        if (!roles.includes(req.user?.role)) {
+            return res.status(403).json({
+                success: false,
+                message:
+                    "Báº¡n khĂ´ng cĂ³ quyá»n thá»±c hiá»‡n chá»©c nÄƒng nĂ y"
+            });
+        }
+
+        next();
+    };
+};
+
+// Táº¥t cáº£ API yĂªu cáº§u Ä‘Äƒng nháº­p
+router.use(authenticate);
+
+// 1. Admin táº¡o lá»‹ch thi
+router.post(
+    "/",
+    allowRoles("admin"),
+    validate(validation.createExamScheduleSchema),
+    controller.createExamSchedule
+);
+
+// 2. Admin xem danh sĂ¡ch lá»‹ch thi
+router.get(
+    "/",
+    allowRoles("admin"),
+    validate(validation.examScheduleQuerySchema, "query"),
+    controller.getExamSchedules
+);
+
+// 3. Admin xem chi tiáº¿t lá»‹ch thi
+router.get(
+    "/:examScheduleId",
+    allowRoles("admin"),
+    validate(validation.examScheduleIdParamsSchema, "params"),
+    controller.getExamScheduleById
+);
+
+// 4. Admin cáº­p nháº­t lá»‹ch thi
+router.patch(
+    "/:examScheduleId",
+    allowRoles("admin"),
+    validate(validation.examScheduleIdParamsSchema, "params"),
+    validate(validation.updateExamScheduleSchema),
+    controller.updateExamSchedule
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\leave\academic-leave.routes.js
+========================================
+const express = require("express");
+
+const authenticate = require(
+    "../../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../../middlewares/role.middleware"
+);
+
+const {
+    createAcademicLeave,
+    getStudentAcademicLeaves,
+    cancelAcademicLeave
+} = require("./academic-leave.controller");
+
+const router = express.Router();
+
+// Tat ca API bao luu chi danh cho admin.
+router.use(authenticate);
+router.use(authorize("admin"));
+
+// POST /api/academic/leaves
+router.post("/", createAcademicLeave);
+
+// GET /api/academic/leaves/students/:studentId
+router.get(
+    "/students/:studentId",
+    getStudentAcademicLeaves
+);
+
+// PATCH /api/academic/leaves/:leaveId/cancel
+router.patch(
+    "/:leaveId/cancel",
+    cancelAcademicLeave
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class-student.routes.js
+========================================
+const express = require("express");
+
+const router = express.Router();
+
+const authenticate = require(
+    "../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../middlewares/role.middleware"
+);
+
+const controller = require(
+    "./administrative-class-student.controller"
+);
+
+// ==========================================
+// XAC THUC VA PHAN QUYEN
+// ==========================================
+
+// Bat buoc dang nhap
+router.use(authenticate);
+
+// Chi admin duoc quan ly sinh vien trong lop
+router.use(authorize("admin"));
+
+// ==========================================
+// 1. THEM SINH VIEN VAO LOP
+// POST /api/administrative-classes/:id/students
+// ==========================================
+
+router.post(
+    "/:id/students",
+    controller.addStudent
+);
+
+// ==========================================
+// 2. DANH SACH SINH VIEN TRONG LOP
+// GET /api/administrative-classes/:id/students
+// ==========================================
+
+router.get(
+    "/:id/students",
+    controller.getStudents
+);
+
+// ==========================================
+// 3. CHUYEN LOP
+// PATCH /api/administrative-classes/students/:studentId/transfer
+// ==========================================
+
+router.patch(
+    "/students/:studentId/transfer",
+    controller.transferStudent
+);
+
+// ==========================================
+// 4. GO SINH VIEN KHOI LOP
+// DELETE /api/administrative-classes/:id/students/:studentId
+// ==========================================
+
+router.delete(
+    "/:id/students/:studentId",
+    controller.removeStudent
+);
+
+// ==========================================
+// 5. LAY DANH SACH LOP HOC PHAN
+// GET /api/administrative-classes/:id/course-classes
+// ==========================================
+
+router.get(
+    "/:id/course-classes",
+    controller.getCourseClasses
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class.routes.js
+========================================
+const express = require("express");
+
+const router = express.Router();
+
+const authenticate = require(
+    "../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../middlewares/role.middleware"
+);
+
+const controller = require(
+    "./administrative-class.controller"
+);
+
+// ==========================================
+// XAC THUC VA PHAN QUYEN
+// ==========================================
+
+// Bat buoc dang nhap
+router.use(authenticate);
+
+// Chi admin duoc quan ly lop hanh chinh
+router.use(authorize("admin"));
+
+// ==========================================
+// 1. TAO LOP HANH CHINH
+// POST /api/administrative-classes
+// ==========================================
+
+router.post(
+    "/",
+    controller.createAdministrativeClass
+);
+
+// ==========================================
+// 2. LAY DANH SACH LOP HANH CHINH
+// GET /api/administrative-classes
+// ==========================================
+
+router.get(
+    "/",
+    controller.getAdministrativeClasses
+);
+
+// ==========================================
+// 3. LAY CHI TIET LOP
+// GET /api/administrative-classes/:id
+// ==========================================
+
+router.get(
+    "/:id",
+    controller.getAdministrativeClassById
+);
+
+// ==========================================
+// 4. CAP NHAT LOP
+// PATCH /api/administrative-classes/:id
+// ==========================================
+
+router.patch(
+    "/:id",
+    controller.updateAdministrativeClass
+);
+
+// ==========================================
+// 5. NGUNG HOAT DONG LOP
+// PATCH /api/administrative-classes/:id/deactivate
+// ==========================================
+
+router.patch(
+    "/:id/deactivate",
+    controller.deactivateAdministrativeClass
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\analytics\analytics.routes.js
+========================================
+
+const express = require("express");
+const router = express.Router();
+
+const authenticate = require("../../middlewares/auth.middleware");
+
+const {
+    requirePermission
+} = require("../../middlewares/permission.middleware");
+
+const {
+    checkStudentAccess
+} = require("../../middlewares/student-access.middleware");
+
+const controller = require("./analytics.controller");
+
+// =====================================================
+// AUTHENTICATION
+// =====================================================
+
+// Tat ca API Analytics deu yeu cau dang nhap
+router.use(authenticate);
+
+// =====================================================
+// RBAC + OWNERSHIP
+// =====================================================
+
+// Kiem tra quyen doc du lieu hoc tap
+// va pham vi sinh vien duoc truy cap
+const canReadStudentAnalytics = [
+    requirePermission("academic:read"),
+    checkStudentAccess()
+];
+
+// Kiem tra quyen ghi du lieu hoc tap
+// va pham vi sinh vien duoc thao tac
+const canWriteStudentAnalytics = [
+    requirePermission("academic:write"),
+    checkStudentAccess()
+];
+
+// =====================================================
+// ANALYTICS ROUTES
+// =====================================================
+
+// 1. Xu huong GPA
+router.get(
+    "/students/:studentId/gpa-trend",
+    ...canReadStudentAnalytics,
+    controller.getGPATrend
+);
+
+// 2. Phan tich mon hoc
+router.get(
+    "/students/:studentId/subjects",
+    ...canReadStudentAnalytics,
+    controller.getSubjectAnalysis
+);
+
+// 3. Phan tich nguy co hoc tap
+router.get(
+    "/students/:studentId/risk",
+    ...canReadStudentAnalytics,
+    controller.getAcademicRisk
+);
+
+// 4. Canh bao tin chi
+router.get(
+    "/students/:studentId/credit-warning",
+    ...canReadStudentAnalytics,
+    controller.getCreditWarning
+);
+
+// 5. Du bao GPA
+router.post(
+    "/students/:studentId/gpa-forecast",
+    ...canReadStudentAnalytics,
+    controller.forecastGPA
+);
+
+// 6. De xuat cai thien hoc tap
+router.get(
+    "/students/:studentId/improvement-plan",
+    ...canReadStudentAnalytics,
+    controller.getImprovementPlan
+);
+
+// 7. Danh sach canh bao hoc tap
+router.get(
+    "/students/:studentId/alerts",
+    ...canReadStudentAnalytics,
+    controller.getAlerts
+);
+
+// 8. Tao canh bao hoc tap
+router.post(
+    "/students/:studentId/alerts/generate",
+    ...canWriteStudentAnalytics,
+    controller.generateAlerts
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\attendance.routes.js
+========================================
+
+const express = require("express");
+const router = express.Router();
+
+const authenticate = require("../../middlewares/auth.middleware");
+
+const {
+    requirePermission
+} = require("../../middlewares/permission.middleware");
+
+const {
+    checkStudentAccess
+} = require("../../middlewares/student-access.middleware");
+
+const controller = require("./attendance.controller");
+
+// =====================================================
+// AUTHENTICATION
+// =====================================================
+
+router.use(authenticate);
+
+// =====================================================
+// QUAN LY LOP HOC PHAN - ADMIN
+// =====================================================
+
+// Tao lop hoc phan
+router.post(
+    "/classes",
+    requirePermission("attendance:write"),
+    requireRole("admin"),
+    controller.createCourseClass
+);
+
+// Ghi danh sinh vien
+router.post(
+    "/classes/:courseClassId/enrollments",
+    requirePermission("attendance:write"),
+    requireRole("admin"),
+    controller.enrollStudents
+);
+
+// Tu dong ghi danh theo lop hanh chinh
+router.post(
+    "/course-classes/:courseClassId/enroll-administrative-class",
+    requirePermission("attendance:write"),
+    requireRole("admin"),
+    controller.enrollAdministrativeClassStudents
+);
+
+// =====================================================
+// XEM LOP HOC PHAN
+// =====================================================
+
+router.get(
+    "/classes",
+    requirePermission("attendance:read"),
+    requireRole("admin", "instructor"),
+    controller.getCourseClasses
+);
+
+// =====================================================
+// GIANG VIEN QUAN LY DIEM DANH
+// =====================================================
+
+// Tao buoi hoc
+router.post(
+    "/classes/:courseClassId/sessions",
+    requirePermission("attendance:write"),
+    requireRole("admin", "instructor"),
+    controller.createCourseSession
+);
+
+// Luu diem danh
+router.put(
+    "/sessions/:courseSessionId/records",
+    requirePermission("attendance:write"),
+    requireRole("admin", "instructor"),
+    controller.saveAttendanceRecords
+);
+
+// Tong hop chuyen can lop hoc phan
+router.get(
+    "/classes/:courseClassId/summary",
+    requirePermission("attendance:read"),
+    requireRole("admin", "instructor"),
+    controller.getCourseClassSummary
+);
+
+// =====================================================
+// SINH VIEN XEM DIEM DANH
+// =====================================================
+
+router.get(
+    "/students/:studentId",
+    requirePermission("attendance:read"),
+    requireRole("admin", "student"),
+    checkStudentAccess(),
+    controller.getStudentAttendance
+);
+
+module.exports = router;
+
+// Middleware gioi han vai tro cho cac nghiep vu
+// chua duoc tach thanh permission rieng.
+function requireRole(...roles) {
+    return (req, res, next) => {
+        if (!roles.includes(req.user?.role)) {
+            return res.status(403).json({
+                success: false,
+                message: "Ban khong co quyen thuc hien chuc nang nay"
+            });
+        }
+
+        next();
+    };
+}
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\classroom.routes.js
+========================================
+const express = require("express");
+
+const authenticate = require("../../middlewares/auth.middleware");
+const { authorize } = require("../../middlewares/role.middleware");
+
+const controller = require("./classroom.controller");
+
+const router = express.Router();
+
+router.use(authenticate);
+
+// Xem danh sach phong hoc
+router.get(
+    "/",
+    authorize("admin", "instructor", "student"),
+    controller.getClassrooms
+);
+
+// Xem chi tiet phong hoc
+router.get(
+    "/:classroomId",
+    authorize("admin", "instructor", "student"),
+    controller.getClassroomById
+);
+
+// Admin tao phong hoc
+router.post(
+    "/",
+    authorize("admin"),
+    controller.createClassroom
+);
+
+// Admin cap nhat phong hoc
+router.patch(
+    "/:classroomId",
+    authorize("admin"),
+    controller.updateClassroom
+);
+
+// Admin ngung su dung phong hoc
+router.patch(
+    "/:classroomId/deactivate",
+    authorize("admin"),
+    controller.deactivateClassroom
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\schedule\course-schedule.routes.js
+========================================
+const express = require("express");
+
+const router = express.Router();
+
+const controller = require("./course-schedule.controller");
+
+// Middleware xĂ¡c thá»±c vĂ  phĂ¢n quyá»n.
+// ÄÆ°á»ng dáº«n nĂ y giáº£ Ä‘á»‹nh middleware náº±m trong src/middlewares.
+const authenticate = require(
+    "../../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../../middlewares/role.middleware"
+);
+
+// =====================================================
+// TAT CA API DEU CAN DANG NHAP
+// =====================================================
+
+router.use(authenticate);
+
+// =====================================================
+// 1. TAO LICH HOC
+// Admin va giang vien phu trach
+// =====================================================
+
+router.post(
+    "/classes/:courseClassId",
+    authorize("admin", "instructor"),
+    controller.createSchedule
+);
+
+// =====================================================
+// 2. XEM LICH HOC CUA LOP
+// Admin va giang vien phu trach
+// =====================================================
+
+router.get(
+    "/classes/:courseClassId",
+    authorize("admin", "instructor"),
+    controller.getSchedules
+);
+
+// =====================================================
+// 3. CAP NHAT LICH HOC
+// Admin va giang vien phu trach
+// =====================================================
+
+router.patch(
+    "/sessions/:courseSessionId",
+    authorize("admin", "instructor"),
+    controller.updateSchedule
+);
+
+// =====================================================
+// 4. HUY BUOI HOC
+// Admin va giang vien phu trach
+// =====================================================
+
+router.patch(
+    "/sessions/:courseSessionId/cancel",
+    authorize("admin", "instructor"),
+    controller.cancelSchedule
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\auth\auth.routes.js
+========================================
+
+const express = require("express");
+const router = express.Router();
+
+const authController = require("./auth.controller");
+const authenticate = require("../../middlewares/auth.middleware");
+
+// ÄÄƒng kĂ½
+router.post("/signup", authController.signup);
+
+// ÄÄƒng nháº­p
+router.post("/signin", authController.signin);
+
+// Láº¥y thĂ´ng tin tĂ i khoáº£n hiá»‡n táº¡i
+router.get("/me", authenticate, authController.getMe);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\chat\chat.routes.js
+========================================
+
+const express = require("express");
+
+const router = express.Router();
+
+const chatController = require("./chat.controller");
+
+const {
+    validateChatRequest,
+    validateConversationParam,
+    validatePaginationRequest
+} = require("./chat.validation");
+
+// =====================================================
+// Báº¢O Vá»† ROUTE
+// =====================================================
+
+// Middleware xĂ¡c thá»±c JWT cá»§a dá»± Ă¡n pháº£i cháº¡y trÆ°á»›c router nĂ y.
+// Middleware dÆ°á»›i Ä‘Ă¢y chá»‰ kiá»ƒm tra req.user Ä‘Ă£ Ä‘Æ°á»£c xĂ¡c thá»±c.
+const requireAuthenticatedUser = (req, res, next) => {
+    if (!req.user) {
+        return res.status(401).json({
+            success: false,
+            message: "Vui lĂ²ng Ä‘Äƒng nháº­p Ä‘á»ƒ sá»­ dá»¥ng chá»©c nÄƒng nĂ y"
+        });
+    }
+
+    next();
+};
+
+router.use(requireAuthenticatedUser);
+
+// =====================================================
+// 1. Gá»¬I TIN NHáº®N
+// POST /api/chat
+// =====================================================
+
+router.post(
+    "/",
+    validateChatRequest,
+    chatController.sendMessage
+);
+
+// =====================================================
+// 2. Láº¤Y DANH SĂCH Há»˜I THOáº I
+// GET /api/chat
+// =====================================================
+
+router.get(
+    "/",
+    validatePaginationRequest,
+    chatController.getConversations
+);
+
+// =====================================================
+// 3. Láº¤Y CHI TIáº¾T Há»˜I THOáº I
+// GET /api/chat/:conversationId
+// =====================================================
+
+router.get(
+    "/:conversationId",
+    validateConversationParam,
+    validatePaginationRequest,
+    chatController.getConversationDetail
+);
+
+// =====================================================
+// 4. Cáº¬P NHáº¬T TRáº NG THĂI Há»˜I THOáº I
+// PATCH /api/chat/:conversationId/status
+// =====================================================
+
+router.patch(
+    "/:conversationId/status",
+    validateConversationParam,
+    chatController.updateConversationStatus
+);
+
+// =====================================================
+// 5. XĂ“A Há»˜I THOáº I
+// DELETE /api/chat/:conversationId
+// =====================================================
+
+router.delete(
+    "/:conversationId",
+    validateConversationParam,
+    chatController.deleteConversation
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\chat\knowledge\knowledge.routes.js
+========================================
+
+const express = require("express");
+
+const {
+    uploadKnowledgeFile
+} = require("../../../middlewares/upload.middleware");
+
+const {
+    authenticate
+} = require("../../../middlewares/auth.middleware");
+
+const {
+    authorize
+} = require("../../../middlewares/role.middleware");
+
+const {
+    uploadKnowledgeDocument,
+    getKnowledgeDocuments,
+    getKnowledgeDocumentDetail,
+    changeKnowledgeDocumentStatus,
+    removeKnowledgeDocument
+} = require("./knowledge.controller");
+
+const router = express.Router();
+
+// Táº¥t cáº£ API quáº£n lĂ½ Knowledge Base yĂªu cáº§u Ä‘Äƒng nháº­p Admin
+router.use(authenticate, authorize("admin"));
+
+// Upload tĂ i liá»‡u
+router.post(
+    "/upload",
+    uploadKnowledgeFile,
+    uploadKnowledgeDocument
+);
+
+// Láº¥y danh sĂ¡ch tĂ i liá»‡u
+router.get(
+    "/",
+    getKnowledgeDocuments
+);
+
+// Láº¥y chi tiáº¿t tĂ i liá»‡u
+router.get(
+    "/:documentId",
+    getKnowledgeDocumentDetail
+);
+
+// Cáº­p nháº­t tráº¡ng thĂ¡i tĂ i liá»‡u
+router.patch(
+    "/:documentId/status",
+    changeKnowledgeDocumentStatus
+);
+
+// XĂ³a tĂ i liá»‡u
+router.delete(
+    "/:documentId",
+    removeKnowledgeDocument
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\curriculums\curriculum-semester-plan.routes.js
+========================================
+
+const express = require("express");
+const router = express.Router();
+
+const controller = require(
+    "./curriculum-semester-plan.controller"
+);
+
+// Äá»•i Ä‘Æ°á»ng dáº«n nĂ y náº¿u middleware auth cá»§a
+// dá»± Ă¡n Ä‘ang náº±m á»Ÿ vá»‹ trĂ­ khĂ¡c.
+const authenticate = require(
+    "../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../middlewares/role.middleware"
+);
+
+// Chá»‰ Admin Ä‘Æ°á»£c thĂªm hoáº·c sá»­a káº¿ hoáº¡ch
+router.put(
+    "/",
+    authenticate,
+    authorize("admin"),
+    controller.saveSemesterPlan
+);
+
+// Admin xem káº¿ hoáº¡ch tĂ­n chá»‰
+router.get(
+    "/:curriculumVersionId",
+    authenticate,
+    authorize("admin"),
+    controller.getSemesterPlans
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\curriculums\curriculum.routes.js
+========================================
+const express = require("express");
+
+const curriculumController = require("./curriculum.controller");
+
+const router = express.Router();
+
+router.get("/health", (req, res) => {
+    return res.status(200).json({
+        success: true,
+        message: "Curriculums API is running"
+    });
+});
+
+// =====================================================
+// 1. KHOA, NGANH VA MON HOC
+// =====================================================
+
+router
+    .route("/faculties")
+    .get(curriculumController.getFaculties)
+    .post(curriculumController.createFaculty);
+
+router
+    .route("/majors")
+    .get(curriculumController.getMajors)
+    .post(curriculumController.createMajor);
+
+router
+    .route("/subjects")
+    .get(curriculumController.getSubjects)
+    .post(curriculumController.createSubject);
+
+// =====================================================
+// 2. CHUONG TRINH VA PHIEN BAN
+// =====================================================
+
+router
+    .route("/")
+    .get(curriculumController.getCurriculums)
+    .post(curriculumController.createCurriculum);
+
+router
+    .route("/versions")
+    .get(curriculumController.getCurriculumVersions)
+    .post(curriculumController.createCurriculumVersion);
+
+router.get(
+    "/versions/:versionId",
+    curriculumController.getCurriculumVersionDetail
+);
+
+// =====================================================
+// 3. QUY TAC CUA PHIEN BAN
+// =====================================================
+
+router.post(
+    "/versions/:versionId/subjects",
+    curriculumController.addSubjectToCurriculumVersion
+);
+
+router.post(
+    "/versions/:versionId/prerequisites",
+    curriculumController.addPrerequisite
+);
+
+router.delete(
+    "/versions/:versionId/prerequisites/:prerequisiteId",
+    curriculumController.removePrerequisite
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\notifications\notification.routes.js
+========================================
+
+const express = require("express");
+const router = express.Router();
+
+const authenticate = require("../../middlewares/auth.middleware");
+const controller = require("./notification.controller");
+const validation = require("./notification.validation");
+
+
+const validate = (schema, source = "body") => {
+  return (req, res, next) => {
+    const { error, value } = schema.validate(req[source], {
+      abortEarly: false,
+      stripUnknown: true,
+      convert: true,
+    });
+
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message: "Dá»¯ liá»‡u khĂ´ng há»£p lá»‡",
+        errors: error.details.map((item) => item.message),
+      });
+    }
+
+    if (source === "body") {
+      req.body = value;
+    } else if (source === "query") {
+      req.validatedQuery = value;
+    } else if (source === "params") {
+      req.validatedParams = value;
+    }
+
+    next();
+  };
+};
+
+const allowRoles = (...roles) => {
+  return (req, res, next) => {
+    if (!roles.includes(req.user?.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Báº¡n khĂ´ng cĂ³ quyá»n thá»±c hiá»‡n chá»©c nÄƒng nĂ y",
+      });
+    }
+
+    next();
+  };
+};
+
+// Táº¥t cáº£ API Ä‘á»u yĂªu cáº§u Ä‘Äƒng nháº­p
+router.use(authenticate);
+
+// Táº¡o thĂ´ng bĂ¡o thá»§ cĂ´ng: chá»‰ Admin
+router.post(
+  "/",
+  allowRoles("admin"),
+  validate(validation.createNotificationSchema),
+  controller.createNotification
+);
+
+// Danh sĂ¡ch thĂ´ng bĂ¡o cá»§a tĂ i khoáº£n hiá»‡n táº¡i
+router.get(
+  "/",
+  validate(validation.notificationQuerySchema, "query"),
+  controller.getNotifications
+);
+
+// Äáº¿m thĂ´ng bĂ¡o chÆ°a Ä‘á»c
+router.get("/unread-count", controller.countUnread);
+
+// ÄĂ¡nh dáº¥u táº¥t cáº£ thĂ´ng bĂ¡o Ä‘Ă£ Ä‘á»c
+router.patch("/read-all", controller.markAllAsRead);
+
+// Láº¥y cĂ i Ä‘áº·t thĂ´ng bĂ¡o
+router.get("/preferences", controller.getPreferences);
+
+// Cáº­p nháº­t cĂ i Ä‘áº·t thĂ´ng bĂ¡o
+router.patch(
+  "/preferences",
+  validate(validation.updatePreferenceSchema),
+  controller.updatePreferences
+);
+
+// ÄĂ¡nh dáº¥u má»™t thĂ´ng bĂ¡o Ä‘Ă£ Ä‘á»c
+router.patch(
+  "/:notificationId/read",
+  validate(validation.notificationIdParamsSchema, "params"),
+  controller.markAsRead
+);
+
+// XĂ³a má»™t thĂ´ng bĂ¡o
+router.delete(
+  "/:notificationId",
+  validate(validation.notificationIdParamsSchema, "params"),
+  controller.deleteNotification
+);
+
+// Gá»­i Ä‘Ă¡nh giĂ¡ AI
+router.post(
+  "/feedback",
+  validate(validation.createFeedbackSchema),
+  controller.createFeedback
+);
+
+// Xem Ä‘Ă¡nh giĂ¡ cá»§a báº£n thĂ¢n
+router.get("/feedback/me", controller.getMyFeedback);
+
+// Admin xem táº¥t cáº£ Ä‘Ă¡nh giĂ¡
+router.get(
+  "/feedback",
+  allowRoles("admin"),
+  controller.getAllFeedback
+);
+
+// Admin xá»­ lĂ½ Ä‘Ă¡nh giĂ¡
+router.patch(
+  "/feedback/:feedbackId/status",
+  allowRoles("admin"),
+  validate(validation.feedbackIdParamsSchema, "params"),
+  validate(validation.updateFeedbackStatusSchema),
+  controller.updateFeedbackStatus
+);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\students\student.routes.js
+========================================
+
+const express = require("express");
+const router = express.Router();
+
+const studentController = require("./student.controller");
+
+// Kiá»ƒm tra API Students
+router.get("/health", (req, res) => {
+    return res.status(200).json({
+        success: true,
+        message: "Students API is running"
+    });
+});
+
+// Táº¡o há»“ sÆ¡ sinh viĂªn
+router.post("/", studentController.createStudent);
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\study-plans\study-plan.routes.js
+========================================
+
+const express = require("express");
+const router = express.Router();
+
+const authenticate = require("../../middlewares/auth.middleware");
+
+const {
+  requirePermission
+} = require("../../middlewares/permission.middleware");
+
+const {
+  checkStudentAccess
+} = require("../../middlewares/student-access.middleware");
+
+const studyPlanController = require("./study-plan.controller");
+const validation = require("./study-plan.validation");
+
+// ======================================================
+// 1. VALIDATION
+// ======================================================
+
+const validate = (schema, source = "body") => {
+  return (req, res, next) => {
+    const { error, value } = schema.validate(req[source], {
+      abortEarly: false,
+      stripUnknown: true,
+      convert: true
+    });
+
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message: "Dá»¯ liá»‡u khĂ´ng há»£p lá»‡",
+        errors: error.details.map(item => item.message)
+      });
+    }
+
+    req[source] = value;
+    next();
+  };
+};
+
+// ======================================================
+// 2. AUTHENTICATION
+// ======================================================
+
+// Tat ca API phai dang nhap
+router.use(authenticate);
+
+// ======================================================
+// 3. ROLE + OWNERSHIP
+// ======================================================
+
+// Gioi han vai tro
+const allowRoles = (...roles) => {
+  return (req, res, next) => {
+    if (!roles.includes(req.user?.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Ban khong co quyen truy cap chuc nang nay"
+      });
+    }
+
+    next();
+  };
+};
+
+// Chi Admin hoac chinh sinh vien duoc chinh sua
+const requirePlanOwnerOrAdmin = (req, res, next) => {
+  if (req.user.role === "admin") {
+    return next();
+  }
+
+  if (
+    req.user.role === "student" &&
+    req.targetStudent?.user &&
+    String(req.targetStudent.user) === String(req.user.userId)
+  ) {
+    return next();
+  }
+
+  return res.status(403).json({
+    success: false,
+    message: "Ban khong co quyen chinh sua ke hoach hoc tap nay"
+  });
+};
+
+// Quyen xem
+// Admin: xem tat ca
+// Advisor: xem sinh vien lop chu nhiem
+// Student: xem chinh minh
+const studyPlanReadAccess = [
+  allowRoles("admin", "advisor", "student"),
+  requirePermission("academic:read"),
+  checkStudentAccess()
+];
+
+// Quyen ghi tam thoi
+// Se thay bang study-plan:write sau khi cap nhat seed RBAC
+const studyPlanWriteAccess = [
+  allowRoles("admin", "student"),
+  checkStudentAccess(),
+  requirePlanOwnerOrAdmin
+];
+// Kiá»ƒm tra quyá»n cáº­p nháº­t tráº¡ng thĂ¡i mĂ´n há»c dá»± kiáº¿n
+const checkPlannedCourseUpdatePermission = (req, res, next) => {
+  const role = req.user?.role;
+  const status = req.body?.status;
+
+  // Admin Ä‘Æ°á»£c cáº­p nháº­t má»i tráº¡ng thĂ¡i há»£p lá»‡
+  if (role === "admin") {
+    return next();
+  }
+
+  // Advisor chá»‰ Ä‘Æ°á»£c phĂª duyá»‡t hoáº·c tá»« chá»‘i
+  // Quyá»n quáº£n lĂ½ sinh viĂªn Ä‘Æ°á»£c checkStudentAccess kiá»ƒm tra
+  if (role === "advisor") {
+    if (["approved", "rejected"].includes(status)) {
+      return next();
+    }
+
+    return res.status(403).json({
+      success: false,
+      message: "Cá»‘ váº¥n chá»‰ Ä‘Æ°á»£c phĂª duyá»‡t hoáº·c tá»« chá»‘i mĂ´n há»c"
+    });
+  }
+
+  // Student chá»‰ Ä‘Æ°á»£c chuyá»ƒn vá» planned hoáº·c há»§y
+  if (role === "student") {
+    if (["planned", "cancelled"].includes(status)) {
+      return next();
+    }
+
+    return res.status(403).json({
+      success: false,
+      message: "Sinh viĂªn khĂ´ng Ä‘Æ°á»£c tá»± phĂª duyá»‡t hoáº·c tá»« chá»‘i mĂ´n há»c"
+    });
+  }
+
+  return res.status(403).json({
+    success: false,
+    message: "Báº¡n khĂ´ng cĂ³ quyá»n cáº­p nháº­t mĂ´n há»c"
+  });
+};
+// ======================================================
+// 4. QUAN LY KE HOACH HOC TAP
+// ======================================================
+
+// Tao ke hoach
+router.post(
+  "/students/:studentId",
+  validate(validation.studentIdParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  validate(validation.createStudyPlanSchema),
+  studyPlanController.createStudyPlan
+);
+
+// Lay danh sach ke hoach
+router.get(
+  "/students/:studentId",
+  validate(validation.studentIdParamsSchema, "params"),
+  ...studyPlanReadAccess,
+  studyPlanController.getStudyPlans
+);
+
+// Lay chi tiet ke hoach
+router.get(
+  "/students/:studentId/:studyPlanId",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanReadAccess,
+  studyPlanController.getStudyPlanDetail
+);
+
+// Cap nhat ke hoach
+router.patch(
+  "/students/:studentId/:studyPlanId",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  validate(validation.updateStudyPlanSchema),
+  studyPlanController.updateStudyPlan
+);
+
+// Xoa ke hoach
+router.delete(
+  "/students/:studentId/:studyPlanId",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  studyPlanController.deleteStudyPlan
+);
+
+// ======================================================
+// 5. MON HOC DU KIEN
+// ======================================================
+
+// Them mon hoc
+router.post(
+  "/students/:studentId/:studyPlanId/courses",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  validate(validation.addPlannedCourseSchema),
+  studyPlanController.addPlannedCourse
+);
+
+// Lay danh sach mon hoc
+router.get(
+  "/students/:studentId/:studyPlanId/courses",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanReadAccess,
+  studyPlanController.getPlannedCourses
+);
+
+// Cap nhat mon hoc
+router.patch(
+  "/students/:studentId/:studyPlanId/courses/:plannedCourseId",
+
+  validate(validation.plannedCourseParamsSchema, "params"),
+
+  // Chá»‰ Admin, Advisor vĂ  Student Ä‘Æ°á»£c truy cáº­p
+  allowRoles("admin", "advisor", "student"),
+
+  // Kiá»ƒm tra sinh viĂªn cĂ³ thuá»™c pháº¡m vi Ä‘Æ°á»£c phĂ©p hay khĂ´ng
+  checkStudentAccess(),
+
+  // Kiá»ƒm tra dá»¯ liá»‡u Ä‘áº§u vĂ o
+  validate(validation.updatePlannedCourseSchema),
+
+  // Kiá»ƒm tra quyá»n thay Ä‘á»•i tráº¡ng thĂ¡i
+  checkPlannedCourseUpdatePermission,
+
+  studyPlanController.updatePlannedCourse
+);
+
+// Huy mon hoc
+router.delete(
+  "/students/:studentId/:studyPlanId/courses/:plannedCourseId",
+  validate(validation.plannedCourseParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  studyPlanController.removePlannedCourse
+);
+
+// ======================================================
+// 6. CONG VIEC
+// ======================================================
+
+// Tao cong viec
+router.post(
+  "/students/:studentId/:studyPlanId/tasks",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  validate(validation.createTaskSchema),
+  studyPlanController.createTask
+);
+
+// Lay danh sach cong viec
+router.get(
+  "/students/:studentId/:studyPlanId/tasks",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanReadAccess,
+  studyPlanController.getTasks
+);
+
+// Cap nhat cong viec
+router.patch(
+  "/students/:studentId/:studyPlanId/tasks/:taskId",
+  validate(validation.taskParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  validate(validation.updateTaskSchema),
+  studyPlanController.updateTask
+);
+
+// Xoa cong viec
+router.delete(
+  "/students/:studentId/:studyPlanId/tasks/:taskId",
+  validate(validation.taskParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  studyPlanController.deleteTask
+);
+
+// ======================================================
+// 7. MUC TIEU HOC TAP
+// ======================================================
+
+// Tao muc tieu
+router.post(
+  "/students/:studentId/:studyPlanId/goals",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  validate(validation.createStudyGoalSchema),
+  studyPlanController.createStudyGoal
+);
+
+// Lay danh sach muc tieu
+router.get(
+  "/students/:studentId/:studyPlanId/goals",
+  validate(validation.studyPlanParamsSchema, "params"),
+  ...studyPlanReadAccess,
+  studyPlanController.getStudyGoals
+);
+
+// Cap nhat muc tieu
+router.patch(
+  "/students/:studentId/:studyPlanId/goals/:goalId",
+  validate(validation.studyGoalParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  validate(validation.updateStudyGoalSchema),
+  studyPlanController.updateStudyGoal
+);
+
+// Xoa muc tieu
+router.delete(
+  "/students/:studentId/:studyPlanId/goals/:goalId",
+  validate(validation.studyGoalParamsSchema, "params"),
+  ...studyPlanWriteAccess,
+  studyPlanController.deleteStudyGoal
+);
+
+// ======================================================
+// EXPORT
+// ======================================================
+
+module.exports = router;
+
+========================================
+FILE: D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\users\user.routes.js
+========================================
+
+const express = require("express");
+
+// Khá»Ÿi táº¡o Router cho phĂ¢n há»‡ ngÆ°á»i dĂ¹ng
+const router = express.Router();
+
+// Import Controller quáº£n lĂ½ tĂ i khoáº£n ngÆ°á»i dĂ¹ng
+const userController = require("./user.controller");
+
+// API kiá»ƒm tra Router Users
+router.get("/health", (req, res) => {
+    return res.status(200).json({
+        success: true,
+        message: "Users API is running"
+    });
+});
+
+// Xuáº¥t Router Ä‘á»ƒ app.js sá»­ dá»¥ng
+module.exports = router;

@@ -44,7 +44,7 @@ const getStudent = async (studentId) => {
   return student;
 };
 
-// Lấy kế hoạch học tập và kiểm tra quyền sở hữu
+// Lấy kế hoạch học tập và kiểm tra quan hệ với sinh viên
 const getStudentPlan = async (studentId, studyPlanId) => {
   validateObjectId(studyPlanId, "Study Plan ID");
 
@@ -153,7 +153,9 @@ const updateStudyPlan = async (studentId, studyPlanId, data) => {
   const plan = await getStudentPlan(studentId, studyPlanId);
 
   if (plan.status === "completed" || plan.status === "cancelled") {
-    throw createError("Không thể sửa kế hoạch đã hoàn thành hoặc đã hủy");
+    throw createError(
+      "Không thể sửa kế hoạch đã hoàn thành hoặc đã hủy"
+    );
   }
 
   const allowedFields = ["planName", "description", "status"];
@@ -175,7 +177,9 @@ const deleteStudyPlan = async (studentId, studyPlanId) => {
 
   // Chỉ xóa kế hoạch nháp và chưa có dữ liệu liên quan
   if (plan.status !== "draft") {
-    throw createError("Chỉ được xóa kế hoạch ở trạng thái nháp");
+    throw createError(
+      "Chỉ được xóa kế hoạch ở trạng thái nháp"
+    );
   }
 
   const [courseCount, eventCount, taskCount, goalCount] =
@@ -229,12 +233,25 @@ const recalculatePlannedCredits = async (studyPlanId) => {
   return totalCredits;
 };
 
-// Kiểm tra môn tiên quyết đã được hoàn thành chưa
-const checkPrerequisites = async (studentId, subjectId, curriculumId) => {
+// ======================================================
+// KIỂM TRA MÔN TIÊN QUYẾT
+// ======================================================
+
+ 
+const checkPrerequisites = async (
+  studentId,
+  subjectId,
+  curriculumId
+) => {
+  validateObjectId(studentId, "Student ID");
+  validateObjectId(subjectId, "Subject ID");
+  validateObjectId(curriculumId, "Curriculum ID");
+
+  // Lấy môn học trong chương trình đào tạo
   const curriculumSubject = await CurriculumSubject.findOne({
     curriculum: curriculumId,
     subject: subjectId,
-  }).populate("prerequisites");
+  }).populate("prerequisites", "subjectCode subjectName");
 
   if (!curriculumSubject) {
     throw createError(
@@ -242,19 +259,23 @@ const checkPrerequisites = async (studentId, subjectId, curriculumId) => {
     );
   }
 
-  const prerequisiteIds = curriculumSubject.prerequisites || [];
+  // Danh sách môn tiên quyết
+  const prerequisites = curriculumSubject.prerequisites || [];
 
-  if (prerequisiteIds.length === 0) {
+  // Không có môn tiên quyết
+  if (prerequisites.length === 0) {
     return {
       valid: true,
       missingPrerequisites: [],
     };
   }
 
-  // Lấy kết quả học tập đã được xác nhận
+  // Lấy kết quả học tập đã xác nhận
   const records = await AcademicRecord.find({
     student: studentId,
-    subject: { $in: prerequisiteIds.map((item) => item._id) },
+    subject: {
+      $in: prerequisites.map((item) => item._id),
+    },
     status: "confirmed",
   }).sort({
     attemptNumber: -1,
@@ -262,33 +283,44 @@ const checkPrerequisites = async (studentId, subjectId, curriculumId) => {
     createdAt: -1,
   });
 
-  // Chọn lần học mới nhất của từng môn
+  // Lấy kết quả mới nhất của mỗi môn
   const latestRecords = new Map();
 
   for (const record of records) {
-    const subjectIdString = record.subject.toString();
+    const key = record.subject.toString();
 
-    if (!latestRecords.has(subjectIdString)) {
-      latestRecords.set(subjectIdString, record);
+    if (!latestRecords.has(key)) {
+      latestRecords.set(key, record);
     }
   }
 
-  const missingPrerequisites = prerequisiteIds.filter((item) => {
-    const latestRecord = latestRecords.get(item._id.toString());
+  // Kiểm tra môn chưa đạt
+  const missingPrerequisites = prerequisites.filter((item) => {
+    const latestRecord = latestRecords.get(
+      item._id.toString()
+    );
 
-    return !latestRecord || latestRecord.isPassed !== true;
+    return (
+      !latestRecord ||
+      latestRecord.isPassed !== true
+    );
   });
 
   return {
     valid: missingPrerequisites.length === 0,
+
     missingPrerequisites: missingPrerequisites.map((item) => ({
       _id: item._id,
+      subjectCode: item.subjectCode,
       subjectName: item.subjectName,
     })),
   };
 };
 
-// Thêm môn học vào kế hoạch
+// ======================================================
+// THÊM MÔN HỌC VÀO KẾ HOẠCH
+// ======================================================
+
 const addPlannedCourse = async (studentId, studyPlanId, data) => {
   const { subject: subjectId, note = "" } = data;
 
@@ -296,7 +328,9 @@ const addPlannedCourse = async (studentId, studyPlanId, data) => {
   const plan = await getStudentPlan(studentId, studyPlanId);
 
   if (plan.status === "completed" || plan.status === "cancelled") {
-    throw createError("Không thể thêm môn vào kế hoạch đã kết thúc");
+    throw createError(
+      "Không thể thêm môn vào kế hoạch đã kết thúc"
+    );
   }
 
   validateObjectId(subjectId, "Subject ID");
@@ -308,10 +342,12 @@ const addPlannedCourse = async (studentId, studyPlanId, data) => {
   }
 
   if (!student.curriculum) {
-    throw createError("Sinh viên chưa được gán chương trình đào tạo");
+    throw createError(
+      "Sinh viên chưa được gán chương trình đào tạo"
+    );
   }
 
-  // Kiểm tra môn học có trong chương trình đào tạo
+  // Kiểm tra môn học thuộc chương trình đào tạo
   const curriculumSubject = await CurriculumSubject.findOne({
     curriculum: student.curriculum,
     subject: subject._id,
@@ -353,7 +389,7 @@ const addPlannedCourse = async (studentId, studyPlanId, data) => {
     );
   }
 
-  // Giới hạn tín chỉ chưa được áp dụng do chưa có quy định chính thức
+  // Giới hạn tín chỉ chưa được áp dụng
   const plannedCourse = await PlannedCourse.create({
     studyPlan: plan._id,
     subject: subject._id,
@@ -399,22 +435,40 @@ const updatePlannedCourse = async (
   });
 
   if (!course) {
-    throw createError("Không tìm thấy môn học dự kiến", 404);
+    throw createError(
+      "Không tìm thấy môn học dự kiến",
+      404
+    );
   }
 
-  const allowedStatuses = ["planned", "approved", "rejected", "cancelled"];
+  const allowedStatuses = [
+    "planned",
+    "approved",
+    "rejected",
+    "cancelled",
+  ];
 
   if (!allowedStatuses.includes(data.status)) {
-    throw createError("Trạng thái môn học không hợp lệ");
+    throw createError(
+      "Trạng thái môn học không hợp lệ"
+    );
   }
 
-  if (data.status === "rejected" && !data.rejectionReason?.trim()) {
-    throw createError("Vui lòng nhập lý do từ chối môn học");
+  if (
+    data.status === "rejected" &&
+    !data.rejectionReason?.trim()
+  ) {
+    throw createError(
+      "Vui lòng nhập lý do từ chối môn học"
+    );
   }
 
   course.status = data.status;
+
   course.rejectionReason =
-    data.status === "rejected" ? data.rejectionReason.trim() : "";
+    data.status === "rejected"
+      ? data.rejectionReason.trim()
+      : "";
 
   if (data.note !== undefined) {
     course.note = data.note;
@@ -432,7 +486,7 @@ const updatePlannedCourse = async (
   };
 };
 
-// Xóa môn học dự kiến
+// Hủy môn học dự kiến
 const removePlannedCourse = async (
   studentId,
   studyPlanId,
@@ -448,10 +502,13 @@ const removePlannedCourse = async (
   });
 
   if (!course) {
-    throw createError("Không tìm thấy môn học dự kiến", 404);
+    throw createError(
+      "Không tìm thấy môn học dự kiến",
+      404
+    );
   }
 
-  // Không xóa cứng để giữ lại lịch sử; chuyển sang cancelled
+  // Không xóa cứng, chuyển sang trạng thái cancelled
   course.status = "cancelled";
   await course.save();
 
@@ -469,7 +526,6 @@ const removePlannedCourse = async (
 // 3. KIỂM TRA TRÙNG LỊCH
 // ======================================================
 
-// Hai sự kiện bị trùng nếu khoảng thời gian giao nhau
 const checkScheduleConflict = async (
   studentId,
   startTime,
@@ -484,7 +540,9 @@ const checkScheduleConflict = async (
     Number.isNaN(end.getTime()) ||
     end <= start
   ) {
-    throw createError("Thời gian sự kiện không hợp lệ");
+    throw createError(
+      "Thời gian sự kiện không hợp lệ"
+    );
   }
 
   const query = {
@@ -510,6 +568,7 @@ const checkScheduleConflict = async (
 // 4. QUẢN LÝ CÔNG VIỆC
 // ======================================================
 
+// Tạo công việc
 const createTask = async (studentId, studyPlanId, data) => {
   const plan = await getStudentPlan(studentId, studyPlanId);
 
@@ -538,6 +597,7 @@ const createTask = async (studentId, studyPlanId, data) => {
   });
 };
 
+// Lấy danh sách công việc
 const getTasks = async (studentId, studyPlanId) => {
   const plan = await getStudentPlan(studentId, studyPlanId);
 
@@ -562,6 +622,7 @@ const getTasks = async (studentId, studyPlanId) => {
   });
 };
 
+// Cập nhật công việc
 const updateTask = async (
   studentId,
   studyPlanId,
@@ -579,7 +640,10 @@ const updateTask = async (
   });
 
   if (!task) {
-    throw createError("Không tìm thấy công việc", 404);
+    throw createError(
+      "Không tìm thấy công việc",
+      404
+    );
   }
 
   const allowedFields = [
@@ -601,6 +665,7 @@ const updateTask = async (
   return task;
 };
 
+// Xóa công việc
 const deleteTask = async (studentId, studyPlanId, taskId) => {
   const plan = await getStudentPlan(studentId, studyPlanId);
 
@@ -613,16 +678,22 @@ const deleteTask = async (studentId, studyPlanId, taskId) => {
   });
 
   if (!task) {
-    throw createError("Không tìm thấy công việc", 404);
+    throw createError(
+      "Không tìm thấy công việc",
+      404
+    );
   }
 
-  return { message: "Xóa công việc thành công" };
+  return {
+    message: "Xóa công việc thành công",
+  };
 };
 
 // ======================================================
 // 5. QUẢN LÝ MỤC TIÊU HỌC TẬP
 // ======================================================
 
+// Tạo mục tiêu học tập
 const createStudyGoal = async (studentId, studyPlanId, data) => {
   const plan = await getStudentPlan(studentId, studyPlanId);
 
@@ -640,6 +711,7 @@ const createStudyGoal = async (studentId, studyPlanId, data) => {
   });
 };
 
+// Lấy danh sách mục tiêu học tập
 const getStudyGoals = async (studentId, studyPlanId) => {
   const plan = await getStudentPlan(studentId, studyPlanId);
 
@@ -649,6 +721,7 @@ const getStudyGoals = async (studentId, studyPlanId) => {
   }).sort({ createdAt: -1 });
 };
 
+// Cập nhật mục tiêu học tập
 const updateStudyGoal = async (
   studentId,
   studyPlanId,
@@ -666,7 +739,10 @@ const updateStudyGoal = async (
   });
 
   if (!goal) {
-    throw createError("Không tìm thấy mục tiêu học tập", 404);
+    throw createError(
+      "Không tìm thấy mục tiêu học tập",
+      404
+    );
   }
 
   const allowedFields = [
@@ -690,7 +766,12 @@ const updateStudyGoal = async (
   return goal;
 };
 
-const deleteStudyGoal = async (studentId, studyPlanId, goalId) => {
+// Xóa mục tiêu học tập
+const deleteStudyGoal = async (
+  studentId,
+  studyPlanId,
+  goalId
+) => {
   const plan = await getStudentPlan(studentId, studyPlanId);
 
   validateObjectId(goalId, "Goal ID");
@@ -702,10 +783,15 @@ const deleteStudyGoal = async (studentId, studyPlanId, goalId) => {
   });
 
   if (!goal) {
-    throw createError("Không tìm thấy mục tiêu học tập", 404);
+    throw createError(
+      "Không tìm thấy mục tiêu học tập",
+      404
+    );
   }
 
-  return { message: "Xóa mục tiêu học tập thành công" };
+  return {
+    message: "Xóa mục tiêu học tập thành công",
+  };
 };
 
 // ======================================================

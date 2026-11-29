@@ -18,6 +18,13 @@ const academicAlertSchema = new mongoose.Schema(
             default: null
         },
 
+        // Lop hoc phan lien quan voi canh bao chuyen can
+        courseClass: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "CourseClass",
+            default: null
+        },
+
         // Loại cảnh báo
         type: {
             type: String,
@@ -25,7 +32,9 @@ const academicAlertSchema = new mongoose.Schema(
                 "low_gpa",
                 "failed_subject",
                 "insufficient_credits",
-                "academic_risk"
+                "academic_risk",
+                "attendance_warning",
+                "exam_ineligible"
             ],
             required: true
         },
@@ -95,6 +104,28 @@ academicAlertSchema.index({
     type: 1,
     semester: 1
 });
+
+academicAlertSchema.index({
+    student: 1,
+    type: 1,
+    courseClass: 1
+});
+
+// Moi sinh vien chi co mot canh bao active cung loai trong mot lop.
+academicAlertSchema.index(
+    {
+        student: 1,
+        courseClass: 1,
+        type: 1
+    },
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: "active",
+            courseClass: { $type: "objectId" }
+        }
+    }
+);
 
 // Export Mongoose Model
 module.exports = mongoose.model(

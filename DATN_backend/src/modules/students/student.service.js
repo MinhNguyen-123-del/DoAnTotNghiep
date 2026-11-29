@@ -25,6 +25,14 @@ const createStudent = async (data) => {
         throw new Error("Tài khoản người dùng không tồn tại");
     }
 
+    if (existingUser.role !== "student") {
+        throw new Error("Tài khoản phải có vai trò sinh viên");
+    }
+
+    if (await StudentProfile.exists({ user: existingUser._id })) {
+        throw new Error("Tài khoản đã có hồ sơ sinh viên");
+    }
+
     // Kiểm tra mã sinh viên
     const existingStudent = await StudentProfile.findOne({
         studentCode
@@ -54,7 +62,7 @@ const createStudent = async (data) => {
 
     // Tạo hồ sơ
     return StudentProfile.create({
-        ...data,
+        user,
         studentCode,
         fullName,
         cohort,

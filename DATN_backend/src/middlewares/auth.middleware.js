@@ -1,11 +1,14 @@
-
 const jwt = require("jsonwebtoken");
+const ENV = require("../config/environment");
 
 const authenticate = (req, res, next) => {
     try {
         const authorization = req.headers.authorization;
 
-        if (!authorization || !authorization.startsWith("Bearer ")) {
+        if (
+            !authorization ||
+            !authorization.startsWith("Bearer ")
+        ) {
             return res.status(401).json({
                 success: false,
                 message: "Vui lòng đăng nhập để tiếp tục"
@@ -16,8 +19,16 @@ const authenticate = (req, res, next) => {
 
         const decoded = jwt.verify(
             token,
-            process.env.JWT_SECRET
+            ENV.JWT_ACCESS_SECRET,
+            { algorithms: ["HS256"] }
         );
+
+        if (!decoded.userId || !decoded.role) {
+            return res.status(401).json({
+                success: false,
+                message: "Token thiếu thông tin xác thực"
+            });
+        }
 
         req.user = {
             userId: decoded.userId,

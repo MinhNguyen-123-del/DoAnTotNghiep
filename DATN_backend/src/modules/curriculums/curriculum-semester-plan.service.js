@@ -59,6 +59,9 @@ const getCurriculumVersionOrThrow = async (versionId) => {
 // =====================================================
 
 const saveSemesterPlan = async (data) => {
+    if (!data || data.semesterNumber === "" || data.semesterNumber == null || data.expectedCredits === "" || data.expectedCredits == null) {
+        throw createError("Số học kỳ và tín chỉ dự kiến là bắt buộc");
+    }
     const curriculumVersion = data.curriculumVersion;
     const semesterNumber = Number(data.semesterNumber);
     const expectedCredits = Number(data.expectedCredits);

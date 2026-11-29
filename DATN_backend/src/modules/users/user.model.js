@@ -23,7 +23,7 @@ const userSchema = new mongoose.Schema(
         // Vai trò tài khoản
         role: {
             type: String,
-            enum: ["student", "admin", "advisor"],
+            enum: ["student", "admin", "advisor", "instructor"],
             default: "student",
             required: true
         },

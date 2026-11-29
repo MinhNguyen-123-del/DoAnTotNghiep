@@ -1,6 +1,12 @@
 
 const express = require("express");
 const authenticate = require("../../middlewares/auth.middleware");
+const { requirePermission } = require(
+    "../../middlewares/permission.middleware"
+);
+const { checkStudentAccess } = require(
+    "../../middlewares/student-access.middleware"
+);
 // Import Controller xử lý nghiệp vụ học tập
 const academicController = require("./academic.controller");
 
@@ -15,22 +21,25 @@ const {
 // Khởi tạo Router của phân hệ Academic
 const router = express.Router();
 
-const requireAdmin = (req, res, next) => {
-    if (!req.user || req.user.role !== "admin") {
-        return res.status(403).json({
-            success: false,
-            message: "Chỉ Admin mới được nhập kết quả học tập"
-        });
-    }
+const protectAcademicRead = [
+    authenticate,
+    requirePermission("academic:read"),
+    checkStudentAccess()
+];
 
-    next();
-};
+router.get("/students/:studentId/records", validateParams(studentIdParamsSchema), protectAcademicRead, async (req, res, next) => {
+    try {
+        const records = await require("./academic.service").getConfirmedRecords(req.params.studentId);
+        return res.json({ success: true, data: records });
+    } catch (error) { next(error); }
+});
 
 // 1. API tổng quan học tập của sinh viên
 // GET /api/academic/students/:studentId/summary
 router.get(
     "/students/:studentId/summary",
     validateParams(studentIdParamsSchema),
+    protectAcademicRead,
     academicController.getStudentSummary
 );
 
@@ -39,6 +48,7 @@ router.get(
 router.get(
     "/students/:studentId/gpa",
     validateParams(studentIdParamsSchema),
+    protectAcademicRead,
     academicController.getStudentGPA
 );
 
@@ -47,6 +57,7 @@ router.get(
 router.get(
     "/students/:studentId/credits",
     validateParams(studentIdParamsSchema),
+    protectAcademicRead,
     academicController.getStudentCredits
 );
 
@@ -55,6 +66,7 @@ router.get(
 router.get(
     "/students/:studentId/semesters/:semesterId",
     validateParams(semesterParamsSchema),
+    protectAcademicRead,
     academicController.getStudentSemesterResults
 );
 
@@ -63,6 +75,7 @@ router.get(
 router.get(
     "/students/:studentId/subjects/:subjectId/history",
     validateParams(subjectHistoryParamsSchema),
+    protectAcademicRead,
     academicController.getStudentSubjectHistory
 );
 
@@ -71,6 +84,7 @@ router.get(
 router.get(
     "/students/:studentId/progress",
     validateParams(studentIdParamsSchema),
+    protectAcademicRead,
     academicController.getStudentStudyProgress
 );
 
@@ -79,6 +93,7 @@ router.get(
 router.get(
     "/students/:studentId/eligibility/internship",
     validateParams(studentIdParamsSchema),
+    protectAcademicRead,
     academicController.getInternshipEligibility
 );
 
@@ -87,11 +102,22 @@ router.get(
 router.get(
     "/students/:studentId/eligibility/graduation-project",
     validateParams(studentIdParamsSchema),
+    protectAcademicRead,
     academicController.getGraduationProjectEligibility
 );
 
+// 9. API kiem tra dieu kien du thi theo chuyen can
+// GET /api/academic/students/:studentId/exam-eligibility?subjectId=...&semesterId=...
+router.get(
+    "/students/:studentId/exam-eligibility",
+    authenticate,
+    requirePermission("academic:read"),
+    checkStudentAccess(),
+    academicController.getExamEligibility
+);
+
 // =====================================================
-// 9. API NHẬP KẾT QUẢ HỌC TẬP
+// 10. API NHẬP KẾT QUẢ HỌC TẬP
 // POST /api/academic/records
 // Chỉ Admin được phép nhập điểm
 // =====================================================
@@ -99,7 +125,8 @@ router.get(
 router.post(
     "/records",
     authenticate,
-    requireAdmin,
+    requirePermission("academic:write"),
+    checkStudentAccess({ source: "body", field: "student" }),
     academicController.createAcademicRecord
 );
 

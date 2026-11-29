@@ -1,13 +1,20 @@
-
 const app = require("./app");
 const connectDB = require("./config/database");
 const ENV = require("./config/environment");
+
+// Import bộ lập lịch thông báo tự động
+const {
+    startNotificationScheduler,
+} = require("./modules/notifications/notification.scheduler");
 
 // Hàm khởi động toàn bộ Backend
 const startServer = async () => {
     try {
         // Kết nối MongoDB trước khi mở cổng Server
         await connectDB();
+
+        // Khởi động bộ lập lịch thông báo tự động
+        await startNotificationScheduler();
 
         // Khởi động Express Server
         app.listen(ENV.PORT, () => {
@@ -18,7 +25,7 @@ const startServer = async () => {
             console.log("-----------------------------------");
         });
     } catch (error) {
-        // Nếu kết nối Database thất bại thì dừng khởi động
+        // Dừng khởi động nếu xảy ra lỗi
         console.error("Cannot start server:", error.message);
         process.exit(1);
     }

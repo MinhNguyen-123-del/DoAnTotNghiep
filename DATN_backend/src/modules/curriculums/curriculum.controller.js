@@ -35,6 +35,16 @@ const createFaculty = async (req, res, next) => {
     }
 };
 
+const updateFacultyName = async (req, res, next) => {
+    try { return sendResponse(res, 200, await curriculumService.updateFacultyName(req.params.id, req.body.name)); }
+    catch (error) { next(error); }
+};
+
+const deleteFaculty = async (req, res, next) => {
+    try { await curriculumService.deleteFaculty(req.params.id); return res.status(200).json({ success: true, message: "Đã xóa khoa" }); }
+    catch (error) { next(error); }
+};
+
 // =====================================================
 // 3. NGANH HOC
 // =====================================================
@@ -57,6 +67,13 @@ const createMajor = async (req, res, next) => {
     } catch (error) {
         next(error);
     }
+};
+
+const updateMajorName = async (req, res, next) => {
+    try { return sendResponse(res, 200, await curriculumService.updateMajorName(req.params.id, req.body.name)); } catch (error) { next(error); }
+};
+const deleteMajor = async (req, res, next) => {
+    try { await curriculumService.deleteMajor(req.params.id); return res.json({ success: true, message: "Đã xóa ngành" }); } catch (error) { next(error); }
 };
 
 // =====================================================
@@ -83,6 +100,13 @@ const createSubject = async (req, res, next) => {
     }
 };
 
+const updateSubjectName = async (req, res, next) => {
+    try { return sendResponse(res, 200, await curriculumService.updateSubjectName(req.params.id, req.body.subjectName)); } catch (error) { next(error); }
+};
+const deleteSubject = async (req, res, next) => {
+    try { await curriculumService.deleteSubject(req.params.id); return res.json({ success: true, message: "Đã xóa môn học" }); } catch (error) { next(error); }
+};
+
 // =====================================================
 // 5. CHUONG TRINH DAO TAO
 // =====================================================
@@ -106,6 +130,8 @@ const createCurriculum = async (req, res, next) => {
         next(error);
     }
 };
+
+const updateCurriculum = async (req, res, next) => { try { return sendResponse(res, 200, await curriculumService.updateCurriculum(req.params.id, req.body)); } catch (error) { next(error); } };
 
 // =====================================================
 // 6. PHIEN BAN CHUONG TRINH
@@ -135,6 +161,9 @@ const createCurriculumVersion = async (req, res, next) => {
     }
 };
 
+const updateVersionStatus = async (req, res, next) => { try { return sendResponse(res, 200, await curriculumService.updateVersionStatus(req.params.versionId, req.body.status)); } catch (error) { next(error); } };
+const updateVersionCredits = async (req, res, next) => { try { return sendResponse(res, 200, await curriculumService.updateVersionCredits(req.params.versionId, req.body.totalCreditsRequired)); } catch (error) { next(error); } };
+
 const getCurriculumVersionDetail = async (req, res, next) => {
     try {
         const version = await curriculumService.getCurriculumVersionDetail(
@@ -163,6 +192,9 @@ const addSubjectToCurriculumVersion = async (req, res, next) => {
         next(error);
     }
 };
+
+const updateVersionSubject = async (req, res, next) => { try { return sendResponse(res, 200, await curriculumService.updateVersionSubject(req.params.versionId, req.params.entryId, req.body)); } catch (error) { next(error); } };
+const removeVersionSubject = async (req, res, next) => { try { await curriculumService.removeVersionSubject(req.params.versionId, req.params.entryId); return res.json({ success: true, message: "Đã xóa môn khỏi phiên bản" }); } catch (error) { next(error); } };
 
 const addPrerequisite = async (req, res, next) => {
     try {
@@ -197,16 +229,27 @@ const removePrerequisite = async (req, res, next) => {
 module.exports = {
     getFaculties,
     createFaculty,
+    updateFacultyName,
+    deleteFaculty,
     getMajors,
     createMajor,
+    updateMajorName,
+    deleteMajor,
     getSubjects,
     createSubject,
+    updateSubjectName,
+    deleteSubject,
     getCurriculums,
     createCurriculum,
+    updateCurriculum,
     getCurriculumVersions,
     createCurriculumVersion,
+    updateVersionStatus,
+    updateVersionCredits,
     getCurriculumVersionDetail,
     addSubjectToCurriculumVersion,
+    updateVersionSubject,
+    removeVersionSubject,
     addPrerequisite,
     removePrerequisite
 };

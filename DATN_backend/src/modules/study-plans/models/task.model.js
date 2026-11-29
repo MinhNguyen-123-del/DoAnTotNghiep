@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 // Model quản lý công việc và thời hạn học tập của sinh viên
@@ -72,6 +71,12 @@ const taskSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    // Thời hạn đã được gửi thông báo nhắc nhở
+    remindedDueDate: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -79,7 +84,7 @@ const taskSchema = new mongoose.Schema(
   }
 );
 
-// Tự động ghi nhận thời điểm khi công việc chuyển sang hoàn thành
+// Tự động ghi nhận thời điểm hoàn thành công việc
 taskSchema.pre("validate", function () {
   if (this.status === "completed" && !this.completedAt) {
     this.completedAt = new Date();
@@ -94,6 +99,9 @@ taskSchema.index({ studyPlan: 1, status: 1 });
 
 // Tìm công việc liên quan đến môn học
 taskSchema.index({ plannedCourse: 1 });
+
+// Hỗ trợ truy vấn tự động nhắc nhở deadline học tập
+taskSchema.index({ status: 1, dueDate: 1 });
 
 // Tạo Model
 const Task = mongoose.model("Task", taskSchema);

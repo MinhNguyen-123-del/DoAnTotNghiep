@@ -5,9 +5,7 @@ const {
     uploadKnowledgeFile
 } = require("../../../middlewares/upload.middleware");
 
-const {
-    authenticate
-} = require("../../../middlewares/auth.middleware");
+const authenticate = require("../../../middlewares/auth.middleware");
 
 const {
     authorize

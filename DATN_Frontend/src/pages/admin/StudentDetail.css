@@ -1,0 +1,11 @@
+.student-detail { max-width: 1100px; }
+.student-back { padding: 0; margin-bottom: 1.25rem; }
+.student-detail-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; padding-bottom:1.25rem; border-bottom:1px solid #e2e8f0; }
+.student-detail-heading p { margin:.35rem 0 0; }
+.student-status { background:#eef4ff; color:#1d4ed8; padding:.35rem .65rem; border-radius:6px; font-size:.8125rem; white-space:nowrap; }
+.student-detail-sections { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2rem; padding-top:1.5rem; }
+.student-detail-sections h3 { margin:0 0 1rem; font-size:1rem; }
+.student-detail-sections dl { display:grid; gap:.9rem; margin:0; }
+.student-detail-sections dl div { display:grid; grid-template-columns:minmax(110px, 42%) minmax(0, 1fr); gap:.8rem; font-size:.9rem; }
+.student-detail-sections dt { color:#64748b; }.student-detail-sections dd { margin:0; color:#1e293b; overflow-wrap:anywhere; }
+@media (max-width:700px) { .student-detail-sections { grid-template-columns:1fr; gap:1.5rem; } .student-detail-heading { flex-wrap:wrap; } }
