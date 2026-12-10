@@ -136,7 +136,9 @@ const createDocument = async (data = {}) => {
         scope,
         academicYear,
         version,
-        uploadedBy
+        uploadedBy,
+        courseClass,
+        subject
     } = data;
 
     if (
@@ -177,6 +179,8 @@ const createDocument = async (data = {}) => {
         academicYear,
         version,
         uploadedBy,
+        courseClass,
+        subject,
         processingStatus: "pending",
         status: "active"
     });

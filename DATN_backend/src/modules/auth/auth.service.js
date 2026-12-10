@@ -58,13 +58,13 @@ const signin = async (data) => {
 
     const user = await User.findOne({
         email: email.trim().toLowerCase()
-    }).select("+password");
+    }).select("+password +authVersion +provisioningToken");
 
     if (!user) {
         throw new Error("Email hoặc mật khẩu không chính xác");
     }
 
-    if (user.status !== "active") {
+    if (user.status !== "active" || user.provisioningToken) {
         throw new Error("Tài khoản hiện không thể đăng nhập");
     }
 

@@ -1,0 +1,7609 @@
+﻿
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\app.js ==========
+const express = require("express");
+const cors = require("cors");
+
+const ENV = require("./config/environment");
+
+// =====================================================
+// 1. IMPORT ROUTES
+// =====================================================
+const notificationRoutes = require(
+    "./modules/notifications/notification.routes"
+);
+const examScheduleRoutes = require(
+    "./modules/academic/exam-schedule/exam-schedule.routes"
+);
+// Authentication
+const authRoutes = require("./modules/auth/auth.routes");
+
+// Users
+const userRoutes = require("./modules/users/user.routes");
+const advisorRoutes = require(
+    "./modules/users/advisor.routes"
+);
+// Students
+const studentRoutes = require("./modules/students/student.routes");
+
+// Academic
+const academicRoutes = require("./modules/academic/academic.routes");
+
+const academicLeaveRoutes = require(
+    "./modules/academic/leave/academic-leave.routes"
+);
+
+const studentSemesterProgressRoutes = require(
+    "./modules/academic/student-semester-progress.routes"
+);
+
+// Curriculum
+const curriculumRoutes = require(
+    "./modules/curriculums/curriculum.routes"
+);
+
+const curriculumSemesterPlanRoutes = require(
+    "./modules/curriculums/curriculum-semester-plan.routes"
+);
+
+// Study Plans
+const studyPlanRoutes = require(
+    "./modules/study-plans/study-plan.routes"
+);
+
+// Attendance
+const attendanceRoutes = require(
+    "./modules/attendance/attendance.routes"
+);
+
+// Classrooms
+const classroomRoutes = require(
+    "./modules/attendance/classroom.routes"
+);
+
+// Course Schedules
+const courseScheduleRoutes = require(
+    "./modules/attendance/schedule/course-schedule.routes"
+);
+
+// Administrative Classes
+const administrativeClassRoutes = require(
+    "./modules/administrative-class/administrative-class.routes"
+);
+
+// Administrative Class Students
+const administrativeClassStudentRoutes = require(
+    "./modules/administrative-class/administrative-class-student.routes"
+);
+
+// Analytics
+const analyticsRoutes = require(
+    "./modules/analytics/analytics.routes"
+);
+
+// Chat
+const chatRoutes = require(
+    "./modules/chat/chat.routes"
+);
+
+// Knowledge
+const knowledgeRoutes = require(
+    "./modules/chat/knowledge/knowledge.routes"
+);
+
+// =====================================================
+// 2. INITIALIZE EXPRESS
+// =====================================================
+
+const app = express();
+
+// =====================================================
+// 3. GLOBAL MIDDLEWARES
+// =====================================================
+
+// CORS
+app.use(
+    cors({
+        origin: ENV.CLIENT_URL,
+        credentials: true
+    })
+);
+
+// JSON Body
+app.use(express.json());
+
+// URL Encoded Body
+app.use(express.urlencoded({ extended: true }));
+
+// =====================================================
+// 4. HEALTH CHECK
+// =====================================================
+
+app.get("/", (req, res) => {
+    return res.status(200).json({
+        success: true,
+        message: "DATN Backend API is running"
+    });
+});
+
+// =====================================================
+// 5. REGISTER API ROUTES
+// =====================================================
+
+// Authentication
+app.use("/api/auth", authRoutes);
+
+// Users
+app.use("/api/users", userRoutes);
+
+// Students
+app.use("/api/students", studentRoutes);
+//advisor
+app.use("/api/advisors", advisorRoutes);
+// Academic
+app.use("/api/academic", academicRoutes);
+
+app.use(
+    "/api/academic/leaves",
+    academicLeaveRoutes
+);
+
+app.use(
+    "/api/academic/student-semester-progresses",
+    studentSemesterProgressRoutes
+);
+//
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/exam-schedules", examScheduleRoutes);
+// Curriculum
+app.use("/api/curriculums", curriculumRoutes);
+
+app.use(
+    "/api/curriculum-semester-plans",
+    curriculumSemesterPlanRoutes
+);
+
+// Study Plans
+app.use("/api/study-plans", studyPlanRoutes);
+
+// Attendance
+app.use("/api/attendance", attendanceRoutes);
+
+// Classrooms
+app.use("/api/classrooms", classroomRoutes);
+
+// Course Schedules
+app.use("/api/course-schedules", courseScheduleRoutes);
+
+// Administrative Classes
+app.use(
+    "/api/administrative-classes",
+    administrativeClassRoutes
+);
+
+// Administrative Class Students
+app.use(
+    "/api/administrative-classes",
+    administrativeClassStudentRoutes
+);
+
+// Analytics
+app.use("/api/analytics", analyticsRoutes);
+
+// Chat
+app.use("/api/chat", chatRoutes);
+
+// Knowledge
+app.use("/api/knowledge", knowledgeRoutes);
+// =====================================================
+// 6. HANDLE UNKNOWN API
+// =====================================================
+
+app.use((req, res) => {
+    return res.status(404).json({
+        success: false,
+        message: "API không tồn tại"
+    });
+});
+
+// =====================================================
+// 7. GLOBAL ERROR HANDLER
+// =====================================================
+
+app.use((error, req, res, next) => {
+    console.error("Server Error:", error);
+
+    const response = {
+        success: false,
+        message: error.message || "Lỗi máy chủ"
+    };
+
+    if (error.details) {
+        response.details = error.details;
+    }
+
+    return res.status(error.statusCode || 500).json(response);
+}); 
+// =====================================================
+// 8. EXPORT APP
+// =====================================================
+
+module.exports = app;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\middlewares\auth.middleware.js ==========
+const jwt = require("jsonwebtoken");
+const ENV = require("../config/environment");
+
+const authenticate = (req, res, next) => {
+    try {
+        const authorization = req.headers.authorization;
+
+        if (
+            !authorization ||
+            !authorization.startsWith("Bearer ")
+        ) {
+            return res.status(401).json({
+                success: false,
+                message: "Vui lòng đăng nhập để tiếp tục"
+            });
+        }
+
+        const token = authorization.split(" ")[1];
+
+        const decoded = jwt.verify(
+            token,
+            ENV.JWT_ACCESS_SECRET,
+            { algorithms: ["HS256"] }
+        );
+
+        if (!decoded.userId || !decoded.role) {
+            return res.status(401).json({
+                success: false,
+                message: "Token thiếu thông tin xác thực"
+            });
+        }
+
+        req.user = {
+            userId: decoded.userId,
+            role: decoded.role
+        };
+
+        next();
+
+    } catch (error) {
+        return res.status(401).json({
+            success: false,
+            message: "Token không hợp lệ hoặc đã hết hạn"
+        });
+    }
+};
+
+module.exports = authenticate;
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\middlewares\permission.middleware.js ==========
+const Role = require("../modules/system/models/role.model");
+// Register Permission with Mongoose before Role.populate("permissions").
+require("../modules/system/models/permission.model");
+
+// =====================================================
+// KIEM TRA QUYEN DONG THEO RBAC
+// =====================================================
+
+const requirePermission = (...requiredPermissions) => {
+    return async (req, res, next) => {
+        try {
+            if (!req.user?.userId || !req.user?.role) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Vui long dang nhap de tiep tuc"
+                });
+            }
+
+            const role = await Role.findOne({
+                code: req.user.role,
+                status: "active"
+            })
+                .populate({
+                    path: "permissions",
+                    match: { status: "active" },
+                    select: "code"
+                })
+                .lean();
+
+            if (!role) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Role chua duoc cau hinh trong RBAC"
+                });
+            }
+
+            const grantedPermissions = new Set(
+                role.permissions
+                    .filter(Boolean)
+                    .map(permission => permission.code)
+            );
+
+            const isAllowed = requiredPermissions.every(
+                permission => grantedPermissions.has(permission)
+            );
+
+            if (!isAllowed) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Ban khong co quyen thuc hien chuc nang nay"
+                });
+            }
+
+            req.permissions = grantedPermissions;
+            next();
+        } catch (error) {
+            next(error);
+        }
+    };
+};
+
+module.exports = {
+    requirePermission
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\middlewares\role.middleware.js ==========
+
+const authorize = (...allowedRoles) => {
+    return (req, res, next) => {
+        // Kiểm tra đăng nhập
+        if (!req.user) {
+            return res.status(401).json({
+                success: false,
+                message: "Vui lòng đăng nhập để tiếp tục."
+            });
+        }
+
+        // Kiểm tra quyền
+        if (!allowedRoles.includes(req.user.role)) {
+            return res.status(403).json({
+                success: false,
+                message: "Bạn không có quyền thực hiện chức năng này."
+            });
+        }
+
+        next();
+    };
+};
+
+module.exports = {
+    authorize
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\middlewares\student-access.middleware.js ==========
+
+const mongoose = require("mongoose");
+
+const StudentProfile = require(
+    "../modules/students/student-profile.model"
+);
+
+const AdministrativeClass = require(
+    "../modules/administrative-class/administrative-class.model"
+);
+
+const CourseEnrollment = require(
+    "../modules/attendance/models/course-enrollment.model"
+);
+
+const CourseClass = require(
+    "../modules/attendance/models/course-class.model"
+);
+
+const User = require(
+    "../modules/users/user.model"
+);
+
+const Major = require(
+    "../modules/curriculums/major.model"
+);
+
+const Faculty = require(
+    "../modules/curriculums/faculty.model"
+);
+
+// =====================================================
+// 1. HAM HO TRO
+// =====================================================
+
+const normalizeCode = value =>
+    String(value || "")
+        .trim()
+        .toUpperCase();
+
+// =====================================================
+// 2. KIEM TRA PHAM VI CO VAN HOC TAP
+// =====================================================
+
+const checkAdvisorScope = async (
+    advisorId,
+    student
+) => {
+
+    if (
+        !mongoose.isValidObjectId(advisorId) ||
+        !student ||
+        !student.administrativeClass
+    ) {
+        return false;
+    }
+
+    // Kiểm tra tài khoản cố vấn
+
+    const advisor = await User.findOne({
+        _id: advisorId,
+        role: "advisor",
+        status: "active",
+        isVerified: true
+    })
+        .select("faculty")
+        .lean();
+
+    // Cố vấn phải được phân công khoa
+
+    if (!advisor || !advisor.faculty) {
+        return false;
+    }
+
+    // Kiểm tra lớp hành chính được phân công
+
+    const administrativeClass =
+        await AdministrativeClass.findOne({
+            _id: student.administrativeClass,
+
+            homeroomTeacher: advisorId,
+
+            status: "active"
+        })
+            .select("major cohort")
+            .lean();
+
+    if (!administrativeClass) {
+        return false;
+    }
+
+    // Kiểm tra ngành đào tạo và khoa công tác
+
+    const [major, faculty] = await Promise.all([
+
+        Major.findOne({
+            _id: administrativeClass.major,
+
+            faculty: advisor.faculty,
+
+            status: "active"
+        })
+            .select("majorCode faculty")
+            .lean(),
+
+        Faculty.findOne({
+            _id: advisor.faculty,
+
+            status: "active"
+        })
+            .select("facultyCode")
+            .lean()
+
+    ]);
+
+    if (!major || !faculty) {
+        return false;
+    }
+
+    // Kiểm tra thông tin đào tạo của sinh viên
+
+    const studentFacultyCode =
+        normalizeCode(student.faculty?.code);
+
+    const studentMajorCode =
+        normalizeCode(student.major?.code);
+
+    const studentCohort =
+        normalizeCode(student.cohort);
+
+    // Không cấp quyền nếu thiếu thông tin
+
+    if (
+        !studentFacultyCode ||
+        !studentMajorCode ||
+        !studentCohort
+    ) {
+        return false;
+    }
+
+    // Không cho truy cập sinh viên khác khoa
+
+    if (
+        studentFacultyCode !==
+        normalizeCode(faculty.facultyCode)
+    ) {
+        return false;
+    }
+
+    // Không cho truy cập sinh viên khác ngành của lớp
+
+    if (
+        studentMajorCode !==
+        normalizeCode(major.majorCode)
+    ) {
+        return false;
+    }
+
+    // Không cho truy cập sinh viên khác khóa của lớp
+
+    if (
+        studentCohort !==
+        normalizeCode(administrativeClass.cohort)
+    ) {
+        return false;
+    }
+
+    return true;
+};
+
+// =====================================================
+// 3. KIEM TRA PHAM VI TRUY CAP HO SO SINH VIEN
+// =====================================================
+
+const checkStudentAccess = (options = {}) => {
+
+    const source = options.source || "params";
+
+    const field = options.field || "studentId";
+
+    return async (req, res, next) => {
+
+        try {
+
+            // Kiểm tra xác thực
+
+            if (
+                !req.user?.userId ||
+                !req.user?.role
+            ) {
+                return res.status(401).json({
+                    success: false,
+
+                    message:
+                        "Vui lòng đăng nhập để tiếp tục"
+                });
+            }
+
+            const studentId =
+                req[source]?.[field];
+
+            // Kiểm tra Student ID
+
+            if (!studentId) {
+                return res.status(400).json({
+                    success: false,
+
+                    message: "Thiếu Student ID"
+                });
+            }
+
+            if (
+                !mongoose.isValidObjectId(studentId)
+            ) {
+                return res.status(400).json({
+                    success: false,
+
+                    message:
+                        "Student ID không hợp lệ"
+                });
+            }
+
+            // Lấy thông tin sinh viên
+
+            const student =
+                await StudentProfile.findById(
+                    studentId
+                )
+                    .select(
+                        "user administrativeClass " +
+                        "faculty major cohort"
+                    );
+
+            if (!student) {
+                return res.status(404).json({
+                    success: false,
+
+                    message:
+                        "Không tìm thấy hồ sơ sinh viên"
+                });
+            }
+
+            // =========================================
+            // ADMIN
+            // =========================================
+
+            // Admin được truy cập toàn bộ sinh viên
+
+            if (req.user.role === "admin") {
+
+                req.targetStudent = student;
+
+                return next();
+            }
+
+            // =========================================
+            // STUDENT
+            // =========================================
+
+            // Sinh viên chỉ truy cập hồ sơ cá nhân
+
+            if (
+                req.user.role === "student" &&
+
+                String(student.user) ===
+                String(req.user.userId)
+            ) {
+
+                req.targetStudent = student;
+
+                return next();
+            }
+
+            // =========================================
+            // ADVISOR
+            // =========================================
+
+            // Cố vấn chỉ truy cập sinh viên đúng phạm vi
+
+            if (req.user.role === "advisor") {
+
+                const isAllowed =
+                    await checkAdvisorScope(
+
+                        req.user.userId,
+
+                        student
+
+                    );
+
+                if (isAllowed) {
+
+                    req.targetStudent = student;
+
+                    return next();
+                }
+            }
+
+            // =========================================
+            // INSTRUCTOR
+            // =========================================
+
+            // Giảng viên chỉ truy cập sinh viên
+            // thuộc lớp học phần mình phụ trách
+
+            if (
+                req.user.role === "instructor"
+            ) {
+
+                const enrollments =
+                    await CourseEnrollment.find({
+
+                        student: student._id,
+
+                        status: "enrolled"
+
+                    })
+                        .select("courseClass");
+
+                const courseClassIds =
+                    enrollments.map(
+                        item => item.courseClass
+                    );
+
+                if (courseClassIds.length > 0) {
+
+                    const assignedCourseClass =
+                        await CourseClass.exists({
+
+                            _id: {
+                                $in: courseClassIds
+                            },
+
+                            instructor:
+                                req.user.userId,
+
+                            status: {
+                                $ne: "cancelled"
+                            }
+
+                        });
+
+                    if (assignedCourseClass) {
+
+                        req.targetStudent = student;
+
+                        return next();
+                    }
+                }
+            }
+
+            // =========================================
+            // TU CHOI TRUY CAP
+            // =========================================
+
+            return res.status(403).json({
+
+                success: false,
+
+                message:
+                    "Bạn không có quyền truy cập " +
+                    "sinh viên ngoài phạm vi được phân công"
+
+            });
+
+        } catch (error) {
+
+            next(error);
+
+        }
+    };
+};
+
+// =====================================================
+// EXPORT
+// =====================================================
+
+module.exports = {
+
+    checkStudentAccess,
+
+    checkAdvisorScope
+
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\academic.controller.js ==========
+
+const academicService = require("./academic.service");
+
+// =====================================================
+// 1. LẤY TỔNG QUAN HỌC TẬP CỦA SINH VIÊN
+// =====================================================
+
+const getStudentSummary = async (req, res, next) => {
+    try {
+        // Lấy ID sinh viên từ tham số URL
+        const { studentId } = req.params;
+
+        // Gọi Service lấy tổng quan học tập
+        const result = await academicService.getAcademicSummary(studentId);
+
+        // Trả kết quả về Client
+        return res.status(200).json({
+            success: true,
+            message: "Lấy tổng quan học tập thành công",
+            data: result
+        });
+    } catch (error) {
+        // Chuyển lỗi sang Error Middleware
+        next(error);
+    }
+};
+
+// =====================================================
+// 2. LẤY GPA CỦA SINH VIÊN
+// =====================================================
+
+const getStudentGPA = async (req, res, next) => {
+    try {
+        // Lấy ID sinh viên từ URL
+        const { studentId } = req.params;
+
+        // Gọi Service lấy dữ liệu học tập
+        const result = await academicService.getAcademicSummary(studentId);
+
+        // Kiểm tra cấu trúc dữ liệu trả về
+        if (!result || !result.academic) {
+            throw new Error("Không thể lấy dữ liệu GPA của sinh viên");
+        }
+
+        // Lấy thông tin GPA
+        const gpaData = result.academic;
+
+        // Trả về GPA cùng thông tin liên quan
+        return res.status(200).json({
+            success: true,
+            message: "Lấy GPA thành công",
+            data: {
+                gpa: gpaData.gpa,
+                gpaScale: gpaData.gpaScale,
+                totalGPACredits: gpaData.totalGPACredits
+            }
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 3. LẤY TÍN CHỈ TÍCH LŨY CỦA SINH VIÊN
+// =====================================================
+
+const getStudentCredits = async (req, res, next) => {
+    try {
+        // Lấy ID sinh viên từ URL
+        const { studentId } = req.params;
+
+        // Gọi Service lấy dữ liệu học tập
+        const result = await academicService.getAcademicSummary(studentId);
+
+        // Kiểm tra cấu trúc dữ liệu trả về
+        if (!result || !result.academic) {
+            throw new Error("Không thể lấy dữ liệu tín chỉ của sinh viên");
+        }
+
+        // Lấy thông tin tín chỉ
+        const creditData = result.academic;
+
+        // Trả về số tín chỉ đã tích lũy
+        return res.status(200).json({
+            success: true,
+            message: "Lấy thông tin tín chỉ thành công",
+            data: {
+                earnedCredits: creditData.earnedCredits,
+                passedSubjects: creditData.passedSubjects,
+                failedSubjects: creditData.failedSubjects
+            }
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 4. LẤY KẾT QUẢ HỌC TẬP THEO HỌC KỲ
+// =====================================================
+
+const getStudentSemesterResults = async (req, res, next) => {
+    try {
+        // Lấy ID sinh viên và ID học kỳ từ URL
+        const { studentId, semesterId } = req.params;
+
+        // Gọi Service lấy kết quả học kỳ
+        const result = await academicService.getSemesterResults(
+            studentId,
+            semesterId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Lấy kết quả học kỳ thành công",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 5. LẤY LỊCH SỬ HỌC LẠI CỦA MÔN HỌC
+// =====================================================
+
+const getStudentSubjectHistory = async (req, res, next) => {
+    try {
+        // Lấy ID sinh viên và ID môn học từ URL
+        const { studentId, subjectId } = req.params;
+
+        // Gọi Service lấy lịch sử học lại
+        const result = await academicService.getRetakeHistory(
+            studentId,
+            subjectId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Lấy lịch sử học lại thành công",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 6. LẤY TIẾN ĐỘ CHƯƠNG TRÌNH ĐÀO TẠO
+// =====================================================
+
+const getStudentStudyProgress = async (req, res, next) => {
+    try {
+        // Lấy ID sinh viên từ URL
+        const { studentId } = req.params;
+
+        // Gọi Service tính toán tiến độ đào tạo
+        const result = await academicService.getStudyProgress(studentId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Lấy tiến độ đào tạo thành công",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 7. KIEM TRA DIEU KIEN THUC TAP
+// =====================================================
+
+const getInternshipEligibility = async (req, res, next) => {
+    try {
+        const { studentId } = req.params;
+
+        const result = await academicService.checkInternshipEligibility(
+            studentId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Kiem tra dieu kien thuc tap thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 8. KIEM TRA DIEU KIEN LAM DO AN TOT NGHIEP
+// =====================================================
+
+const getGraduationProjectEligibility = async (req, res, next) => {
+    try {
+        const { studentId } = req.params;
+
+        const result = await academicService.checkGraduationProjectEligibility(
+            studentId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Kiem tra dieu kien lam do an tot nghiep thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 9. TẠO KẾT QUẢ HỌC TẬP
+// =====================================================
+
+const createAcademicRecord = async (req, res, next) => {
+    try {
+        const result = await academicService.createAcademicRecord(
+            req.body
+        );
+
+        return res.status(201).json({
+            success: true,
+            message: "Nhập kết quả học tập thành công",
+            data: result
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 10. KIEM TRA DIEU KIEN DU THI THEO CHUYEN CAN
+// =====================================================
+
+const getExamEligibility = async (req, res, next) => {
+    try {
+        const result = await academicService.getExamEligibility(
+            req.params.studentId,
+            req.query.subjectId,
+            req.query.semesterId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Kiem tra dieu kien du thi thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// EXPORT CONTROLLER
+// =====================================================
+
+
+module.exports = {
+    getStudentSummary,
+    getStudentGPA,
+    getStudentCredits,
+    getStudentSemesterResults,
+    getStudentSubjectHistory,
+    getStudentStudyProgress,
+    getInternshipEligibility,
+    getGraduationProjectEligibility,
+    createAcademicRecord,
+    getExamEligibility
+};
+
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\academic.routes.js ==========
+
+const express = require("express");
+const authenticate = require("../../middlewares/auth.middleware");
+const { requirePermission } = require(
+    "../../middlewares/permission.middleware"
+);
+const { checkStudentAccess } = require(
+    "../../middlewares/student-access.middleware"
+);
+// Import Controller xử lý nghiệp vụ học tập
+const academicController = require("./academic.controller");
+
+// Import Schema và Middleware kiểm tra dữ liệu đầu vào
+const {
+    studentIdParamsSchema,
+    semesterParamsSchema,
+    subjectHistoryParamsSchema,
+    validateParams
+} = require("./academic.validation");
+
+// Khởi tạo Router của phân hệ Academic
+const router = express.Router();
+
+const protectAcademicRead = [
+    authenticate,
+    requirePermission("academic:read"),
+    checkStudentAccess()
+];
+
+router.get("/students/:studentId/records", validateParams(studentIdParamsSchema), protectAcademicRead, async (req, res, next) => {
+    try {
+        const records = await require("./academic.service").getConfirmedRecords(req.params.studentId);
+        return res.json({ success: true, data: records });
+    } catch (error) { next(error); }
+});
+
+// 1. API tổng quan học tập của sinh viên
+// GET /api/academic/students/:studentId/summary
+router.get(
+    "/students/:studentId/summary",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentSummary
+);
+
+// 2. API xem GPA của sinh viên
+// GET /api/academic/students/:studentId/gpa
+router.get(
+    "/students/:studentId/gpa",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentGPA
+);
+
+// 3. API xem tín chỉ tích lũy
+// GET /api/academic/students/:studentId/credits
+router.get(
+    "/students/:studentId/credits",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentCredits
+);
+
+// 4. API xem kết quả học tập theo học kỳ
+// GET /api/academic/students/:studentId/semesters/:semesterId
+router.get(
+    "/students/:studentId/semesters/:semesterId",
+    validateParams(semesterParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentSemesterResults
+);
+
+// 5. API xem lịch sử học lại của môn học
+// GET /api/academic/students/:studentId/subjects/:subjectId/history
+router.get(
+    "/students/:studentId/subjects/:subjectId/history",
+    validateParams(subjectHistoryParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentSubjectHistory
+);
+
+// 6. API xem tiến độ đào tạo
+// GET /api/academic/students/:studentId/progress
+router.get(
+    "/students/:studentId/progress",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getStudentStudyProgress
+);
+
+// 7. API kiem tra dieu kien thuc tap
+// GET /api/academic/students/:studentId/eligibility/internship
+router.get(
+    "/students/:studentId/eligibility/internship",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getInternshipEligibility
+);
+
+// 8. API kiem tra dieu kien lam do an tot nghiep
+// GET /api/academic/students/:studentId/eligibility/graduation-project
+router.get(
+    "/students/:studentId/eligibility/graduation-project",
+    validateParams(studentIdParamsSchema),
+    protectAcademicRead,
+    academicController.getGraduationProjectEligibility
+);
+
+// 9. API kiem tra dieu kien du thi theo chuyen can
+// GET /api/academic/students/:studentId/exam-eligibility?subjectId=...&semesterId=...
+router.get(
+    "/students/:studentId/exam-eligibility",
+    authenticate,
+    requirePermission("academic:read"),
+    checkStudentAccess(),
+    academicController.getExamEligibility
+);
+
+// =====================================================
+// 10. API NHẬP KẾT QUẢ HỌC TẬP
+// POST /api/academic/records
+// Chỉ Admin được phép nhập điểm
+// =====================================================
+
+router.post(
+    "/records",
+    authenticate,
+    requirePermission("academic:write"),
+    checkStudentAccess({ source: "body", field: "student" }),
+    academicController.createAcademicRecord
+);
+
+// Xuất Router để app.js đăng ký
+module.exports = router;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\academic.service.js ==========
+
+const mongoose = require("mongoose");
+// Import Model User để Mongoose có thể populate trường user
+const User = require("../users/user.model");
+const StudentProfile = require("../students/student-profile.model");
+const AcademicRecord = require("./models/academic-record.model");
+const Semester = require("./models/semester.model");
+const Subject = require("./models/subject.model");
+const Curriculum = require("../curriculums/curriculum.model");
+const CurriculumVersion = require("../curriculums/curriculum-version.model");
+const CurriculumSubject = require("../curriculums/curriculum-subject.model");
+const AcademicLeave = require("./leave/academic-leave.model");
+const attendanceService = require("../attendance/attendance.service");
+// =====================================================
+// 1. KIỂM TRA ID
+// =====================================================
+
+const validateObjectId = (id, fieldName = "ID") => {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new Error(`${fieldName} không hợp lệ`);
+    }
+};
+
+// =====================================================
+// 2. LẤY HỒ SƠ SINH VIÊN
+// =====================================================
+
+const getStudentProfile = async (studentId) => {
+    validateObjectId(studentId, "Student ID");
+
+    const student = await StudentProfile.findById(studentId)
+        .populate("user", "email role status")
+        .populate("curriculum");
+
+    if (!student) {
+        throw new Error("Không tìm thấy hồ sơ sinh viên");
+    }
+
+    return student;
+};
+
+// =====================================================
+// 3. LẤY KẾT QUẢ ĐÃ XÁC NHẬN
+// =====================================================
+
+const getConfirmedRecords = async (studentId) => {
+    validateObjectId(studentId, "Student ID");
+
+    return await AcademicRecord.find({
+        student: studentId,
+        status: "confirmed"
+    })
+        .populate("subject")
+        .populate("semester")
+        .sort({
+            attemptNumber: -1,
+            confirmedAt: -1,
+            createdAt: -1
+        })
+        .lean();
+};
+
+// =====================================================
+// 4. LẤY LẦN HỌC MỚI NHẤT CỦA TỪNG MÔN
+// =====================================================
+
+
+const getLatestAttempts = (records) => {
+    const latestRecords = new Map();
+
+    for (const record of records) {
+        const subjectId =
+            record.subject?._id?.toString() ||
+            record.subject?.toString();
+
+        if (!subjectId) continue;
+
+        const existing = latestRecords.get(subjectId);
+
+        const currentAttempt = Number(record.attemptNumber || 0);
+        const existingAttempt = Number(existing?.attemptNumber || 0);
+
+        const currentDate = new Date(
+            record.confirmedAt || record.createdAt || 0
+        ).getTime();
+
+        const existingDate = existing
+            ? new Date(
+                existing.confirmedAt || existing.createdAt || 0
+            ).getTime()
+            : 0;
+
+        if (
+            !existing ||
+            currentAttempt > existingAttempt ||
+            (
+                currentAttempt === existingAttempt &&
+                currentDate > existingDate
+            )
+        ) {
+            latestRecords.set(subjectId, record);
+        }
+    }
+
+    return Array.from(latestRecords.values());
+};
+
+
+// =====================================================
+// 5. TÍNH GPA TÍCH LŨY
+// =====================================================
+
+const calculateGPA = (records) => {
+    // Chỉ lấy lần học mới nhất của từng môn
+    const latestRecords = getLatestAttempts(records);
+
+    // Chỉ tính những môn được tính GPA và có dữ liệu hợp lệ
+    const gpaRecords = latestRecords.filter((record) => {
+        const gradePoint = Number(record.gradePoint4);
+        const credits = Number(record.creditsSnapshot);
+
+        return (
+            record.includedInGPA === true &&
+            record.gradePoint4 !== null &&
+            record.gradePoint4 !== undefined &&
+            Number.isFinite(gradePoint) &&
+            gradePoint >= 0 &&
+            gradePoint <= 4 &&
+            Number.isFinite(credits) &&
+            credits > 0
+        );
+    });
+
+    // Tổng điểm quy đổi có trọng số tín chỉ
+    const totalWeightedPoints = gpaRecords.reduce(
+        (total, record) => {
+            return (
+                total +
+                Number(record.gradePoint4) *
+                Number(record.creditsSnapshot)
+            );
+        },
+        0
+    );
+
+    // Tổng số tín chỉ được dùng để tính GPA
+    const totalGPACredits = gpaRecords.reduce(
+        (total, record) => {
+            return total + Number(record.creditsSnapshot);
+        },
+        0
+    );
+
+    // GPA = Tổng (điểm hệ 4 × tín chỉ) / Tổng tín chỉ
+    const gpa =
+        totalGPACredits > 0
+            ? totalWeightedPoints / totalGPACredits
+            : null;
+
+    return {
+        gpa: gpa === null ? null : Number(gpa.toFixed(2)),
+        totalGPACredits,
+        totalSubjects: gpaRecords.length
+    };
+};
+
+// =====================================================
+// 6. TÍNH TÍN CHỈ TÍCH LŨY
+// =====================================================
+
+const calculateEarnedCredits = (records) => {
+    // Chỉ lấy lần học mới nhất của từng môn
+    const latestRecords = getLatestAttempts(records);
+
+    // Chỉ tính các môn đã đạt và có số tín chỉ hợp lệ
+    const passedRecords = latestRecords.filter((record) => {
+        const credits = Number(record.creditsSnapshot);
+
+        return (
+            record.isPassed === true &&
+            Number.isFinite(credits) &&
+            credits > 0
+        );
+    });
+
+    // Tổng tín chỉ của các môn đã đạt
+    const earnedCredits = passedRecords.reduce(
+        (total, record) => {
+            return total + Number(record.creditsSnapshot);
+        },
+        0
+    );
+
+    // Đếm số môn chưa đạt
+    const failedRecords = latestRecords.filter(
+        (record) => record.isPassed === false
+    );
+
+    return {
+        earnedCredits,
+        passedSubjects: passedRecords.length,
+        failedSubjects: failedRecords.length
+    };
+};
+
+// =====================================================
+// 7. TỔNG QUAN KẾT QUẢ HỌC TẬP
+// =====================================================
+
+const getAcademicSummary = async (studentId) => {
+    const student = await getStudentProfile(studentId);
+
+    const records = await getConfirmedRecords(studentId);
+
+    const gpaData = calculateGPA(records);
+    const creditData = calculateEarnedCredits(records);
+
+    return {
+        student: {
+            id: student._id,
+            studentCode: student.studentCode,
+            fullName: student.fullName,
+            major: student.major,
+            cohort: student.cohort
+        },
+
+        academic: {
+            gpa: gpaData.gpa,
+            gpaScale: 4,
+            totalGPACredits: gpaData.totalGPACredits,
+
+            earnedCredits: creditData.earnedCredits,
+
+            passedSubjects: creditData.passedSubjects,
+            failedSubjects: creditData.failedSubjects,
+
+            totalConfirmedRecords: records.length
+        }
+    };
+};
+
+// =====================================================
+// 8. KẾT QUẢ HỌC TẬP THEO HỌC KỲ
+// =====================================================
+
+const getSemesterResults = async (studentId, semesterId) => {
+    validateObjectId(studentId, "Student ID");
+    validateObjectId(semesterId, "Semester ID");
+
+    const semester = await Semester.findById(semesterId);
+
+    if (!semester) {
+        throw new Error("Không tìm thấy học kỳ");
+    }
+
+    const records = await AcademicRecord.find({
+        student: studentId,
+        semester: semesterId,
+        status: "confirmed"
+    })
+        .populate("subject")
+        .sort({
+            attemptNumber: -1,
+            confirmedAt: -1
+        })
+        .lean();
+
+    const latestRecords = getLatestAttempts(records);
+
+    const gpaData = calculateGPA(latestRecords);
+    const creditData = calculateEarnedCredits(latestRecords);
+
+    return {
+        semester: {
+            id: semester._id,
+            semesterCode: semester.semesterCode,
+            semesterName: semester.semesterName,
+            academicYear: semester.academicYear
+        },
+
+        results: latestRecords,
+
+        summary: {
+            semesterGPA: gpaData.gpa,
+            gpaCredits: gpaData.totalGPACredits,
+            earnedCredits: creditData.earnedCredits,
+            passedSubjects: creditData.passedSubjects,
+            failedSubjects: creditData.failedSubjects
+        }
+    };
+};
+
+// =====================================================
+// 9. LỊCH SỬ HỌC LẠI
+// =====================================================
+
+const getRetakeHistory = async (studentId, subjectId) => {
+    // Kiểm tra định dạng ID trước khi truy vấn
+    validateObjectId(studentId, "Student ID");
+    validateObjectId(subjectId, "Subject ID");
+
+    // Chỉ lấy các lần học đã được xác nhận
+    const records = await AcademicRecord.find({
+        student: studentId,
+        subject: subjectId,
+        status: "confirmed"
+    })
+        .populate("subject")
+        .populate("semester")
+        .sort({
+            attemptNumber: 1,
+            confirmedAt: 1,
+            createdAt: 1
+        })
+        .lean();
+
+    return {
+        // Thông tin môn học
+        subject: records[0]?.subject || null,
+
+        // Tổng số lần học đã xác nhận
+        totalAttempts: records.length,
+
+        // Danh sách lịch sử theo thứ tự lần học tăng dần
+        history: records
+    };
+};
+
+// =====================================================
+// 10. TIẾN ĐỘ CHƯƠNG TRÌNH ĐÀO TẠO
+// =====================================================
+
+
+const getStudyProgress = async (studentId) => {
+    const curriculumData = await getStudentCurriculumData(studentId);
+
+    const records = await getConfirmedRecords(studentId);
+    const recordsBySubject = getLatestRecordsBySubject(records);
+
+    const creditDetails = calculateCurriculumCreditDetails(
+        curriculumData.curriculumSubjects,
+        recordsBySubject
+    );
+
+    const totalCreditsRequired =
+        curriculumData.totalCreditsRequired;
+
+    const earnedCredits = creditDetails.earnedCredits;
+
+    const remainingCredits = Math.max(
+        totalCreditsRequired - earnedCredits,
+        0
+    );
+
+    const progressPercentage = totalCreditsRequired > 0
+        ? Number(
+            Math.min(
+                (earnedCredits / totalCreditsRequired) * 100,
+                100
+            ).toFixed(2)
+        )
+        : 0;
+
+    // Các môn bắt buộc chưa hoàn thành
+    const outstandingRequiredSubjects =
+        curriculumData.curriculumSubjects
+            .filter(item => item.isRequired === true)
+            .filter(item => {
+                const subjectId =
+                    item.subject?._id?.toString() ||
+                    item.subject?.toString();
+
+                return recordsBySubject.get(subjectId)?.isPassed !== true;
+            })
+            .map(item => ({
+                subjectCode: item.subject?.subjectCode || null,
+                subjectName: item.subject?.subjectName || null,
+                credits: Number(item.credits) || 0,
+                recommendedSemester: item.recommendedSemester
+            }));
+
+    return {
+        curriculum: {
+            id: curriculumData.curriculum._id,
+            curriculumCode: curriculumData.curriculum.curriculumCode,
+            name: curriculumData.curriculum.name,
+            totalCreditsRequired,
+
+            version: curriculumData.curriculumVersion
+                ? {
+                    id: curriculumData.curriculumVersion._id,
+                    versionCode:
+                        curriculumData.curriculumVersion.versionCode,
+                    cohort: curriculumData.curriculumVersion.cohort
+                }
+                : null
+        },
+
+        progress: {
+            earnedCredits,
+            remainingCredits,
+            progressPercentage,
+
+            completedSubjects: creditDetails.completedSubjects,
+            totalSubjects: curriculumData.curriculumSubjects.length,
+
+            required: {
+                totalCredits: creditDetails.requiredCredits,
+                earnedCredits: creditDetails.requiredEarnedCredits,
+                completedSubjects:
+                    creditDetails.completedRequiredSubjects
+            },
+
+            elective: {
+                requiredCredits:
+                    creditDetails.electiveRequiredCredits,
+                earnedCredits:
+                    creditDetails.electiveEarnedCredits,
+                countedCredits:
+                    creditDetails.countedElectiveCredits,
+                completedSubjects:
+                    creditDetails.completedElectiveSubjects
+            },
+
+            outstandingRequiredSubjects
+        }
+    };
+};
+
+
+// =====================================================
+// 11. LAY DU LIEU CHUONG TRINH AP DUNG CHO SINH VIEN
+// =====================================================
+
+const getStudentCurriculumData = async (studentId) => {
+    const student = await getStudentProfile(studentId);
+
+    if (!student.curriculum && !student.curriculumVersion) {
+        throw new Error(
+            "Sinh vien chua duoc gan chuong trinh dao tao"
+        );
+    }
+
+    const curriculumVersionId =
+        student.curriculumVersion?._id || student.curriculumVersion || null;
+
+    const curriculumId =
+        student.curriculum?._id || student.curriculum || null;
+
+    const curriculumVersion = curriculumVersionId
+        ? await CurriculumVersion.findById(curriculumVersionId)
+        : null;
+
+    if (curriculumVersionId && !curriculumVersion) {
+        throw new Error("Khong tim thay phien ban chuong trinh dao tao");
+    }
+
+    const curriculum = await Curriculum.findById(
+        curriculumVersion ? curriculumVersion.curriculum : curriculumId
+    );
+
+    if (!curriculum) {
+        throw new Error("Khong tim thay chuong trinh dao tao");
+    }
+
+    const subjectFilter = curriculumVersion
+        ? { curriculumVersion: curriculumVersion._id }
+        : { curriculum: curriculumId, curriculumVersion: null };
+
+    const curriculumSubjects = await CurriculumSubject.find(subjectFilter)
+        .populate("subject", "subjectCode subjectName")
+        .lean();
+
+    const totalCreditsRequired = Number(
+        curriculumVersion
+            ? curriculumVersion.totalCreditsRequired
+            : curriculum.totalCreditsRequired
+    );
+
+    if (!Number.isFinite(totalCreditsRequired) || totalCreditsRequired < 0) {
+        throw new Error("Tong so tin chi yeu cau cua chuong trinh khong hop le");
+    }
+
+    return {
+        student,
+        curriculum,
+        curriculumVersion,
+        curriculumSubjects,
+        totalCreditsRequired
+    };
+};
+
+const getLatestRecordsBySubject = (records) => {
+    const latestRecords = getLatestAttempts(records);
+    const recordsBySubject = new Map();
+
+    for (const record of latestRecords) {
+        const subjectId = record.subject?._id?.toString() || record.subject?.toString();
+
+        if (subjectId) {
+            recordsBySubject.set(subjectId, record);
+        }
+    }
+
+    return recordsBySubject;
+};
+
+
+const calculateCurriculumCreditDetails = (
+    curriculumSubjects,
+    recordsBySubject
+) => {
+    let requiredEarnedCredits = 0;
+    let electiveEarnedCredits = 0;
+    let completedRequiredSubjects = 0;
+    let completedElectiveSubjects = 0;
+
+    const requiredCredits = curriculumSubjects
+        .filter(item => item.isRequired === true)
+        .reduce(
+            (total, item) => total + Number(item.credits || 0),
+            0
+        );
+
+    // CTĐT K20 hiện tại có 15 tín chỉ tự chọn yêu cầu.
+    // Tạm tính bằng tổng các môn tự chọn đã cấu hình.
+    const electiveRequiredCredits = curriculumSubjects
+        .filter(item => item.isRequired === false)
+        .reduce(
+            (total, item) => total + Number(item.credits || 0),
+            0
+        );
+
+    for (const item of curriculumSubjects) {
+        const subjectId =
+            item.subject?._id?.toString() ||
+            item.subject?.toString();
+
+        if (!subjectId) continue;
+
+        const record = recordsBySubject.get(subjectId);
+
+        if (record?.isPassed !== true) continue;
+
+        const credits = Number(item.credits);
+
+        if (!Number.isFinite(credits) || credits <= 0) continue;
+
+        if (item.isRequired === true) {
+            requiredEarnedCredits += credits;
+            completedRequiredSubjects++;
+        } else {
+            electiveEarnedCredits += credits;
+            completedElectiveSubjects++;
+        }
+    }
+
+    const countedElectiveCredits = Math.min(
+        electiveEarnedCredits,
+        electiveRequiredCredits
+    );
+
+    const earnedCredits =
+        requiredEarnedCredits + countedElectiveCredits;
+
+    return {
+        earnedCredits,
+        requiredCredits,
+        requiredEarnedCredits,
+        electiveRequiredCredits,
+        electiveEarnedCredits,
+        countedElectiveCredits,
+        completedRequiredSubjects,
+        completedElectiveSubjects,
+        completedSubjects:
+            completedRequiredSubjects + completedElectiveSubjects
+    };
+};
+
+// Giữ tương thích với các hàm đang gọi helper cũ
+const calculateCurriculumEarnedCredits = (
+    curriculumSubjects,
+    recordsBySubject
+) => {
+    return calculateCurriculumCreditDetails(
+        curriculumSubjects,
+        recordsBySubject
+    ).earnedCredits;
+};
+
+
+
+const getAcademicYearStart = (date = new Date()) => {
+    const year = date.getFullYear();
+
+    // Năm học bắt đầu tháng 9
+    return date.getMonth() >= 8 ? year : year - 1;
+};
+
+// Tính năm học thực tế sau khi trừ các năm bảo lưu
+const getActualStudyYear = async (
+    studentId,
+    admissionYear,
+    now = new Date()
+) => {
+    const year = Number(admissionYear);
+
+    if (!Number.isInteger(year) || year < 1900) {
+        throw new Error("Năm nhập học không hợp lệ");
+    }
+
+    const currentAcademicYear = getAcademicYearStart(now);
+
+    const nominalStudyYear = Math.max(
+        currentAcademicYear - year + 1,
+        0
+    );
+
+    const leaves = await AcademicLeave.find({
+        student: studentId,
+        status: "approved",
+        startDate: { $lt: now }
+    }).lean();
+
+    // Mỗi năm học được tính là bảo lưu trọn năm
+    // nếu khoảng bảo lưu bao phủ toàn bộ năm học đó.
+    let reservedAcademicYears = 0;
+
+    for (
+        let academicYear = year;
+        academicYear <= currentAcademicYear;
+        academicYear++
+    ) {
+        const academicYearStart = new Date(
+            academicYear, 8, 1
+        );
+
+        const academicYearEnd = new Date(
+            academicYear + 1, 8, 1
+        );
+
+        const fullyReserved = leaves.some(leave => {
+            const leaveStart = new Date(leave.startDate);
+            const leaveEnd = new Date(leave.endDate);
+
+            return (
+                leaveStart <= academicYearStart &&
+                leaveEnd >= academicYearEnd
+            );
+        });
+
+        if (fullyReserved) {
+            reservedAcademicYears++;
+        }
+    }
+
+    const actualStudyYear = Math.max(
+        nominalStudyYear - reservedAcademicYears,
+        0
+    );
+
+    return {
+        nominalStudyYear,
+        reservedAcademicYears,
+        actualStudyYear
+    };
+};
+
+
+// =====================================================
+// 12. KIEM TRA DIEU KIEN THUC TAP
+// =====================================================
+
+
+const checkInternshipEligibility = async (studentId) => {
+    const curriculumData = await getStudentCurriculumData(studentId);
+
+    const records = await getConfirmedRecords(studentId);
+    const recordsBySubject = getLatestRecordsBySubject(records);
+
+    const creditDetails = calculateCurriculumCreditDetails(
+        curriculumData.curriculumSubjects,
+        recordsBySubject
+    );
+
+    const earnedCredits = creditDetails.earnedCredits;
+    const totalCreditsRequired = curriculumData.totalCreditsRequired;
+
+    // 1. Kiem tra nam hoc thuc te sau khi tru bao luu
+    const admissionYear = curriculumData.student.admissionYear;
+
+    const studyYearData = await getActualStudyYear(
+        studentId,
+        admissionYear
+    );
+
+    const currentStudyYear = studyYearData.actualStudyYear;
+
+    const isFourthYearOrAbove = currentStudyYear >= 4;
+
+    // Chi xet dieu kien khi sinh vien dang hoc.
+    const isStudying =
+        curriculumData.student.academicStatus === "studying";
+
+    // 2. Kiem tra 80% tin chi
+    const requiredCredits = Math.ceil(totalCreditsRequired * 0.8);
+
+    const hasEnoughCredits = earnedCredits >= requiredCredits;
+
+    const creditPercentage = totalCreditsRequired > 0
+        ? Number(
+            ((earnedCredits / totalCreditsRequired) * 100).toFixed(2)
+        )
+        : 0;
+
+    // 3. Phai thoa man dong thoi tat ca dieu kien
+    const eligible =
+        isStudying &&
+        isFourthYearOrAbove &&
+        hasEnoughCredits;
+
+    return {
+        eligible,
+
+        rule: "studying_fourth_year_and_80_percent_credits",
+
+        studyYear: {
+            admissionYear,
+            nominalStudyYear: studyYearData.nominalStudyYear,
+            reservedAcademicYears: studyYearData.reservedAcademicYears,
+            currentStudyYear,
+            isFourthYearOrAbove,
+            isStudying
+        },
+
+        credits: {
+            earnedCredits,
+            totalCreditsRequired,
+            requiredCredits,
+            creditPercentage,
+            hasEnoughCredits,
+            remainingCredits: Math.max(
+                requiredCredits - earnedCredits,
+                0
+            )
+        },
+
+        reasons: [
+            ...(!isStudying
+                ? ["Sinh vien hien khong o trang thai dang hoc"]
+                : []),
+
+            ...(!isFourthYearOrAbove
+                ? ["Sinh viên chưa đến năm học thứ 4"]
+                : []),
+
+            ...(!hasEnoughCredits
+                ? [
+                    `Chưa tích lũy đủ ${requiredCredits} tín chỉ để thực tập`
+                ]
+                : [])
+        ]
+    };
+};
+
+
+// =====================================================
+// 13. KIEM TRA DIEU KIEN LAM DO AN TOT NGHIEP
+// =====================================================
+
+
+const checkGraduationProjectEligibility = async (studentId) => {
+    const curriculumData = await getStudentCurriculumData(studentId);
+
+    const records = await getConfirmedRecords(studentId);
+    const recordsBySubject = getLatestRecordsBySubject(records);
+
+    const curriculumSubjects = curriculumData.curriculumSubjects;
+
+    // 1. Xác định môn khóa luận
+    const graduationSubjects = curriculumSubjects.filter(
+        item => item.requirementType === "graduation_project"
+    );
+
+    const graduationConfigured = graduationSubjects.length > 0;
+
+    const graduationCredits = graduationSubjects.reduce(
+        (total, item) => total + Number(item.credits || 0),
+        0
+    );
+
+    // 2. Kiểm tra thực tập tốt nghiệp
+    const internshipSubjects = curriculumSubjects.filter(
+        item => item.requirementType === "internship"
+    );
+
+    const completedInternshipSubjects = internshipSubjects.filter(
+        item => {
+            const subjectId =
+                item.subject?._id?.toString() ||
+                item.subject?.toString();
+
+            return recordsBySubject.get(subjectId)?.isPassed === true;
+        }
+    );
+
+    const internshipConfigured = internshipSubjects.length > 0;
+
+    const internshipCompleted =
+        internshipConfigured &&
+        completedInternshipSubjects.length === internshipSubjects.length;
+
+    // 3. Danh sách môn bắt buộc chưa hoàn thành
+    // Không tính môn khóa luận
+    const outstandingRequiredSubjects = curriculumSubjects
+        .filter(item =>
+            item.isRequired === true &&
+            item.requirementType !== "graduation_project"
+        )
+        .filter(item => {
+            const subjectId =
+                item.subject?._id?.toString() ||
+                item.subject?.toString();
+
+            return recordsBySubject.get(subjectId)?.isPassed !== true;
+        })
+        .map(item => ({
+            id: item.subject?._id || item.subject,
+            subjectCode: item.subject?.subjectCode || null,
+            subjectName: item.subject?.subjectName || null,
+            credits: Number(item.credits) || 0
+        }));
+
+    // 4. Tính tín chỉ đã tích lũy theo CTĐT
+    const creditDetails = calculateCurriculumCreditDetails(
+        curriculumSubjects,
+        recordsBySubject
+    );
+
+    // Không tính tín chỉ khóa luận vào điều kiện bắt đầu làm khóa luận
+    const completedGraduationCredits = graduationSubjects.reduce(
+        (total, item) => {
+            const subjectId =
+                item.subject?._id?.toString() ||
+                item.subject?.toString();
+
+            const record = recordsBySubject.get(subjectId);
+
+            return record?.isPassed === true
+                ? total + Number(item.credits || 0)
+                : total;
+        },
+        0
+    );
+
+    const earnedCreditsBeforeGraduation = Math.max(
+        creditDetails.earnedCredits - completedGraduationCredits,
+        0
+    );
+
+    const requiredCreditsBeforeGraduation = Math.max(
+        curriculumData.totalCreditsRequired - graduationCredits,
+        0
+    );
+
+    const creditsCompleted =
+        earnedCreditsBeforeGraduation >= requiredCreditsBeforeGraduation;
+
+    // 5. Kiểm tra tín chỉ tự chọn
+    const electiveCompleted =
+        creditDetails.countedElectiveCredits >=
+        creditDetails.electiveRequiredCredits;
+
+    // 6. Kiểm tra trạng thái học tập
+    const isStudying =
+        curriculumData.student.academicStatus === "studying";
+
+    // 7. Kết luận
+    const eligible =
+        graduationConfigured &&
+        internshipCompleted &&
+        outstandingRequiredSubjects.length === 0 &&
+        electiveCompleted &&
+        creditsCompleted &&
+        isStudying;
+
+    return {
+        eligible,
+
+        graduationProject: {
+            configured: graduationConfigured,
+            totalSubjects: graduationSubjects.length,
+            credits: graduationCredits
+        },
+
+        internship: {
+            configured: internshipConfigured,
+            completed: internshipCompleted,
+            totalSubjects: internshipSubjects.length,
+            completedSubjects: completedInternshipSubjects.length
+        },
+
+        requiredSubjects: {
+            completed: outstandingRequiredSubjects.length === 0,
+            outstanding: outstandingRequiredSubjects
+        },
+
+        elective: {
+            completed: electiveCompleted,
+            requiredCredits: creditDetails.electiveRequiredCredits,
+            earnedCredits: creditDetails.countedElectiveCredits
+        },
+
+        credits: {
+            completed: creditsCompleted,
+            earnedCredits: earnedCreditsBeforeGraduation,
+            requiredCredits: requiredCreditsBeforeGraduation,
+            remainingCredits: Math.max(
+                requiredCreditsBeforeGraduation -
+                earnedCreditsBeforeGraduation,
+                0
+            )
+        },
+
+        academicStatus: curriculumData.student.academicStatus,
+
+        reasons: [
+            ...(!graduationConfigured
+                ? ["Chưa cấu hình môn khóa luận tốt nghiệp"]
+                : []),
+            ...(!internshipCompleted
+                ? ["Chưa hoàn thành thực tập tốt nghiệp"]
+                : []),
+            ...(outstandingRequiredSubjects.length > 0
+                ? ["Còn học phần bắt buộc chưa hoàn thành"]
+                : []),
+            ...(!electiveCompleted
+                ? ["Chưa hoàn thành đủ tín chỉ tự chọn"]
+                : []),
+            ...(!creditsCompleted
+                ? ["Chưa tích lũy đủ tín chỉ trước khóa luận"]
+                : []),
+            ...(!isStudying
+                ? ["Sinh viên không ở trạng thái đang học"]
+                : [])
+        ]
+    };
+};
+
+
+ // =====================================================
+ // 14. TẠO KẾT QUẢ HỌC TẬP CHO SINH VIÊN
+ // =====================================================
+
+const createAcademicRecord = async (data) => {
+    const {
+        student,
+        subject,
+        semester,
+        attemptNumber = 1,
+        finalScore10
+    } = data;
+
+    // 1. Kiểm tra ID
+    validateObjectId(student, "Student ID");
+    validateObjectId(subject, "Subject ID");
+    validateObjectId(semester, "Semester ID");
+
+    // 2. Kiểm tra dữ liệu điểm
+    if (
+        typeof finalScore10 !== "number" ||
+        !Number.isFinite(finalScore10) ||
+        finalScore10 < 0 ||
+        finalScore10 > 10
+    ) {
+        throw new Error("Điểm hệ 10 phải từ 0 đến 10");
+    }
+
+    if (
+        !Number.isInteger(attemptNumber) ||
+        attemptNumber < 1
+    ) {
+        throw new Error("Số lần học phải là số nguyên dương");
+    }
+
+    // 3. Kiểm tra hồ sơ và chương trình đào tạo
+    const curriculumData = await getStudentCurriculumData(student);
+
+    // 4. Kiểm tra môn học thuộc CTĐT của sinh viên
+    const curriculumSubject = curriculumData.curriculumSubjects.find(
+        (item) => {
+            const subjectId =
+                item.subject?._id?.toString() ||
+                item.subject?.toString();
+
+            return subjectId === subject.toString();
+        }
+    );
+
+    if (!curriculumSubject) {
+        throw new Error(
+            "Môn học không thuộc chương trình đào tạo của sinh viên"
+        );
+    }
+
+    const subjectData = await Subject.findById(subject)
+        .select("isIncludedInGPA");
+
+    if (!subjectData) {
+        throw new Error("Khong tim thay mon hoc");
+    }
+
+    // Backend tu quy doi diem va xac dinh dat/truot.
+    // Admin khong duoc tu truyen gia tri diem he 4 hoac trang thai dat.
+    const gradePoint4 = convertScore10ToGradePoint4(finalScore10);
+    const isPassed = gradePoint4 >= 1.0;
+    const includedInGPA = subjectData.isIncludedInGPA;
+
+    // 5. Kiểm tra học kỳ tồn tại
+    const existingSemester = await Semester.findById(semester);
+
+    if (!existingSemester) {
+        throw new Error("Không tìm thấy học kỳ");
+    }
+
+    // 6. Kiem tra dieu kien du thi theo chuyen can.
+    // Du lieu diem danh duoc tinh lai truc tiep moi lan nhap diem,
+    // do do viec sua diem danh se duoc phan anh ngay.
+    const examEligibility = await attendanceService.getStudentExamEligibility(
+        student,
+        subject,
+        semester
+    );
+
+    if (!examEligibility.eligible) {
+        const error = new Error(
+            "Sinh vien khong du dieu kien du thi do vuot gioi han chuyen can"
+        );
+
+        error.statusCode = 422;
+        error.details = examEligibility;
+
+        throw error;
+    }
+
+    // 7. Kiểm tra trùng lần học
+    const existingRecord = await AcademicRecord.findOne({
+        student,
+        subject,
+        attemptNumber
+    });
+
+    if (existingRecord) {
+        throw new Error(
+            "Kết quả học tập của lần học này đã tồn tại"
+        );
+    }
+
+    // 8. Lấy tín chỉ từ chương trình đào tạo
+    const creditsSnapshot = Number(curriculumSubject.credits);
+
+    if (!Number.isFinite(creditsSnapshot) || creditsSnapshot <= 0) {
+        throw new Error("Số tín chỉ của môn học không hợp lệ");
+    }
+
+    // 9. Lưu kết quả học tập
+    const record = await AcademicRecord.create({
+        student,
+        subject,
+        semester,
+        attemptNumber,
+        finalScore10,
+        gradePoint4,
+        creditsSnapshot,
+        includedInGPA,
+        isPassed,
+        status: "confirmed"
+    });
+
+    return record;
+};
+
+// =====================================================
+// 15. KIEM TRA DIEU KIEN DU THI THEO CHUYEN CAN
+// =====================================================
+
+const getExamEligibility = async (studentId, subjectId, semesterId) => {
+    return attendanceService.getStudentExamEligibility(
+        studentId,
+        subjectId,
+        semesterId
+    );
+};
+
+// =====================================================
+// 16. QUY DOI DIEM HE 10 SANG HE 4
+// =====================================================
+
+const convertScore10ToGradePoint4 = (score10) => {
+    const score = Number(score10);
+
+    if (!Number.isFinite(score) || score < 0 || score > 10) {
+        throw new Error("Diem he 10 phai tu 0 den 10");
+    }
+
+    if (score >= 8.5) return 4.0;
+    if (score >= 8.0) return 3.5;
+    if (score >= 7.0) return 3.0;
+    if (score >= 6.5) return 2.5;
+    if (score >= 5.5) return 2.0;
+    if (score >= 5.0) return 1.5;
+    if (score >= 4.0) return 1.0;
+
+    return 0;
+};
+
+// =====================================================
+// EXPORT SERVICES
+// =====================================================
+
+
+module.exports = {
+    getStudentProfile,
+    getConfirmedRecords,
+    calculateGPA,
+    calculateEarnedCredits,
+    getAcademicSummary,
+    getSemesterResults,
+    getRetakeHistory,
+    getStudyProgress,
+    checkInternshipEligibility,
+    checkGraduationProjectEligibility,
+    createAcademicRecord,
+    getExamEligibility,
+    convertScore10ToGradePoint4
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\academic.validation.js ==========
+
+const Joi = require("joi");
+
+// ==========================================
+// 1. SCHEMA KIỂM TRA MONGODB OBJECTID
+// ==========================================
+
+// ObjectId hợp lệ phải gồm đúng 24 ký tự hệ thập lục phân
+const objectIdSchema = Joi.string()
+    .hex()
+    .length(24)
+    .required()
+    .messages({
+        "string.base": "ID phải là chuỗi ký tự",
+        "string.empty": "ID không được để trống",
+        "string.hex": "ID không đúng định dạng MongoDB ObjectId",
+        "string.length": "ID phải có đúng 24 ký tự",
+        "any.required": "Không được bỏ trống ID"
+    });
+
+// ==========================================
+// 2. SCHEMA KIỂM TRA THAM SỐ URL
+// ==========================================
+
+// Kiểm tra studentId
+// Sử dụng cho API summary, gpa, credits và progress
+const studentIdParamsSchema = Joi.object({
+    studentId: objectIdSchema
+});
+
+// Kiểm tra studentId và semesterId
+// Sử dụng cho API kết quả học tập theo học kỳ
+const semesterParamsSchema = Joi.object({
+    studentId: objectIdSchema,
+    semesterId: objectIdSchema
+});
+
+// Kiểm tra studentId và subjectId
+// Sử dụng cho API lịch sử học lại
+const subjectHistoryParamsSchema = Joi.object({
+    studentId: objectIdSchema,
+    subjectId: objectIdSchema
+});
+
+// ==========================================
+// 3. MIDDLEWARE KIỂM TRA THAM SỐ URL
+// ==========================================
+
+const validateParams = (schema) => {
+    return (req, res, next) => {
+
+        // Kiểm tra các tham số URL theo Schema được truyền vào
+        const { error, value } = schema.validate(req.params, {
+            abortEarly: false,
+            allowUnknown: false,
+            convert: false
+        });
+
+        // Nếu dữ liệu không hợp lệ thì trả về HTTP 400
+        if (error) {
+
+            // Tổng hợp danh sách lỗi chi tiết
+            const errors = error.details.map((detail) => ({
+                field: detail.path.join("."),
+                message: detail.message
+            }));
+
+            return res.status(400).json({
+                success: false,
+                message: "Dữ liệu tham số không hợp lệ",
+                errors
+            });
+        }
+
+        // Gán dữ liệu đã được kiểm tra vào request
+        req.params = value;
+
+        // Chuyển sang Middleware hoặc Controller tiếp theo
+        next();
+    };
+};
+
+// ==========================================
+// 4. XUẤT SCHEMA VÀ MIDDLEWARE
+// ==========================================
+
+module.exports = {
+    studentIdParamsSchema,
+    semesterParamsSchema,
+    subjectHistoryParamsSchema,
+    validateParams
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\student-semester-progress.controller.js ==========
+const studentSemesterProgressService = require(
+    "./student-semester-progress.service"
+);
+
+// =====================================================
+// 1. LUU TIEN DO HOC KY
+// =====================================================
+
+const saveStudentSemesterProgress = async (req, res, next) => {
+    try {
+        const progress = await studentSemesterProgressService.saveStudentSemesterProgress(
+            req.body
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Luu tien do hoc ky thanh cong",
+            data: progress
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 2. LAY TIEN DO HOC KY
+// =====================================================
+
+const getStudentSemesterProgresses = async (req, res, next) => {
+    try {
+        const progresses = await studentSemesterProgressService.getStudentSemesterProgresses(
+            req.params.studentId
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: progresses
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    saveStudentSemesterProgress,
+    getStudentSemesterProgresses
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\student-semester-progress.routes.js ==========
+const express = require("express");
+
+const authenticate = require("../../middlewares/auth.middleware");
+const { authorize } = require("../../middlewares/role.middleware");
+const controller = require(
+    "./student-semester-progress.controller"
+);
+
+const router = express.Router();
+
+// Chi admin quan ly tien do hoc ky cua sinh vien.
+router.use(authenticate);
+router.use(authorize("admin"));
+
+// PUT /api/academic/student-semester-progresses
+router.put("/", controller.saveStudentSemesterProgress);
+
+// GET /api/academic/student-semester-progresses/students/:studentId
+router.get(
+    "/students/:studentId",
+    controller.getStudentSemesterProgresses
+);
+
+module.exports = router;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\student-semester-progress.service.js ==========
+const mongoose = require("mongoose");
+const academicAlertService = require(
+    "../analytics/academic-alert.service"
+);
+const StudentProfile = require("../students/student-profile.model");
+const Semester = require("./models/semester.model");
+const StudentSemesterProgress = require(
+    "./models/student-semester-progress.model"
+);
+
+// =====================================================
+// 1. HAM HO TRO
+// =====================================================
+
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+
+    error.statusCode = statusCode;
+
+    return error;
+};
+
+const validateObjectId = (id, fieldName) => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError(`${fieldName} khong hop le`);
+    }
+};
+
+const validateSemesterNumber = (semesterNumber) => {
+    if (!Number.isInteger(semesterNumber) || semesterNumber < 1) {
+        throw createError("So hoc ky phai la so nguyen duong");
+    }
+};
+
+const findStudentOrThrow = async (studentId) => {
+    validateObjectId(studentId, "Student ID");
+
+    const student = await StudentProfile.findById(studentId);
+
+    if (!student) {
+        throw createError("Khong tim thay sinh vien", 404);
+    }
+
+    return student;
+};
+
+const findSemesterOrThrow = async (semesterId) => {
+    validateObjectId(semesterId, "Semester ID");
+
+    const semester = await Semester.findById(semesterId);
+
+    if (!semester) {
+        throw createError("Khong tim thay hoc ky", 404);
+    }
+
+    return semester;
+};
+
+// =====================================================
+// 2. TAO HOAC CAP NHAT TIEN DO HOC KY
+// =====================================================
+
+
+const saveStudentSemesterProgress = async (data) => {
+    const studentId = data.student;
+    const semesterId = data.semester;
+    const semesterNumber = Number(data.semesterNumber);
+    const status = data.status || "planned";
+    const note = typeof data.note === "string"
+        ? data.note.trim()
+        : "";
+
+    const student = await findStudentOrThrow(studentId);
+    const semester = await findSemesterOrThrow(semesterId);
+
+    validateSemesterNumber(semesterNumber);
+
+    const completedAt = status === "completed"
+        ? (data.completedAt ? new Date(data.completedAt) : new Date())
+        : null;
+
+    if (
+        status === "completed" &&
+        Number.isNaN(completedAt.getTime())
+    ) {
+        throw createError(
+            "Ngay hoan thanh hoc ky khong hop le"
+        );
+    }
+
+    let progress;
+
+    try {
+        progress = await StudentSemesterProgress.findOneAndUpdate(
+            {
+                student: studentId,
+                semester: semesterId
+            },
+            {
+                $set: {
+                    semesterNumber,
+                    status,
+                    completedAt,
+                    note
+                },
+                $setOnInsert: {
+                    student: studentId,
+                    semester: semesterId
+                }
+            },
+            {
+                new: true,
+                upsert: true,
+                runValidators: true,
+                setDefaultsOnInsert: true
+            }
+        );
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Sinh vien da co tien do cho hoc ky nay",
+                409
+            );
+        }
+
+        throw error;
+    }
+
+    // Đồng bộ cảnh báo sau khi lưu thành công
+    let alertSync = {
+        success: false,
+        message: "Chua dong bo canh bao"
+    };
+
+    try {
+        const result = await academicAlertService.generateAlerts(
+            studentId
+        );
+
+        alertSync = {
+            success: true,
+            message: "Dong bo canh bao thanh cong",
+            generatedCount: result.generated.length,
+            credit: {
+                assessmentStatus:
+                    result.credit.assessmentStatus,
+                expectedCredits:
+                    result.credit.expectedCredits,
+                missingCredits:
+                    result.credit.missingCredits,
+                hasWarning:
+                    result.credit.hasWarning
+            }
+        };
+    } catch (error) {
+        console.error(
+            "[StudentSemesterProgress] Alert sync failed:",
+            error
+        );
+
+        alertSync = {
+            success: false,
+            message: "Luu tien do thanh cong nhung dong bo canh bao that bai"
+        };
+    }
+
+    return {
+        progress,
+        alertSync
+    };
+};
+
+
+// =====================================================
+// 3. LAY TIEN DO HOC KY CUA SINH VIEN
+// =====================================================
+
+const getStudentSemesterProgresses = async (studentId) => {
+    await findStudentOrThrow(studentId);
+
+    const progresses = await StudentSemesterProgress.find({
+        student: studentId
+    })
+        .populate("semester", "semesterCode semesterName academicYear")
+        .sort({ semesterNumber: 1 })
+        .lean();
+
+    return progresses;
+};
+
+// =====================================================
+// EXPORT
+// =====================================================
+
+module.exports = {
+    saveStudentSemesterProgress,
+    getStudentSemesterProgresses
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\exam-schedule\exam-schedule.controller.js ==========
+
+const examScheduleService = require("./exam-schedule.service");
+
+// Hàm xử lý lỗi tập trung
+const handleError = (error, res, next) => {
+    if (error.statusCode) {
+        return res.status(error.statusCode).json({
+            success: false,
+            message: error.message
+        });
+    }
+
+    next(error);
+};
+
+// 1. Admin tạo lịch thi
+const createExamSchedule = async (req, res, next) => {
+    try {
+        const result =
+            await examScheduleService.createExamSchedule(
+                req.body
+            );
+
+        return res.status(201).json({
+            success: true,
+            message: "Tạo lịch thi thành công",
+            data: result
+        });
+    } catch (error) {
+        handleError(error, res, next);
+    }
+};
+
+// 2. Lấy danh sách lịch thi
+const getExamSchedules = async (req, res, next) => {
+    try {
+        const result =
+            await examScheduleService.getExamSchedules(
+                req.query
+            );
+
+        return res.status(200).json({
+            success: true,
+            message: "Lấy danh sách lịch thi thành công",
+            ...result
+        });
+    } catch (error) {
+        handleError(error, res, next);
+    }
+};
+
+// 3. Lấy chi tiết lịch thi
+const getExamScheduleById = async (req, res, next) => {
+    try {
+        const result =
+            await examScheduleService.getExamScheduleById(
+                req.params.examScheduleId
+            );
+
+        return res.status(200).json({
+            success: true,
+            message: "Lấy chi tiết lịch thi thành công",
+            data: result
+        });
+    } catch (error) {
+        handleError(error, res, next);
+    }
+};
+
+// 4. Admin cập nhật lịch thi
+const updateExamSchedule = async (req, res, next) => {
+    try {
+        const result =
+            await examScheduleService.updateExamSchedule(
+                req.params.examScheduleId,
+                req.body
+            );
+
+        return res.status(200).json({
+            success: true,
+            message: "Cập nhật lịch thi thành công",
+            data: result
+        });
+    } catch (error) {
+        handleError(error, res, next);
+    }
+};
+
+module.exports = {
+    createExamSchedule,
+    getExamSchedules,
+    getExamScheduleById,
+    updateExamSchedule
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\exam-schedule\exam-schedule.model.js ==========
+
+const mongoose = require("mongoose");
+
+const examScheduleSchema = new mongoose.Schema(
+    {
+        // Lớp học phần tổ chức thi
+        courseClass: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "CourseClass",
+            required: true
+        },
+
+        // Thời gian bắt đầu thi
+        startAt: {
+            type: Date,
+            required: true
+        },
+
+        // Thời gian kết thúc thi
+        endAt: {
+            type: Date,
+            required: true
+        },
+
+        // Phòng thi
+        room: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        // Địa điểm thi
+        location: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        // Hình thức thi
+        examType: {
+            type: String,
+            enum: ["midterm", "final", "retake"],
+            required: true
+        },
+
+        // Trạng thái lịch thi
+        status: {
+            type: String,
+            enum: [
+                "scheduled",
+                "postponed",
+                "cancelled",
+                "completed"
+            ],
+            default: "scheduled"
+        },
+
+        // Ghi chú
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+// Thời gian kết thúc phải sau thời gian bắt đầu
+examScheduleSchema.pre("validate", function () {
+    if (
+        this.startAt &&
+        this.endAt &&
+        this.endAt <= this.startAt
+    ) {
+        this.invalidate(
+            "endAt",
+            "Thời gian kết thúc phải sau thời gian bắt đầu"
+        );
+    }
+});
+
+// Tối ưu truy vấn lịch thi theo lớp học phần
+examScheduleSchema.index({
+    courseClass: 1,
+    startAt: 1
+});
+
+// Tối ưu truy vấn lịch thi theo thời gian
+examScheduleSchema.index({
+    startAt: 1,
+    status: 1
+});
+
+module.exports = mongoose.model(
+    "ExamSchedule",
+    examScheduleSchema
+);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\exam-schedule\exam-schedule.routes.js ==========
+
+const express = require("express");
+const router = express.Router();
+
+const authenticate = require(
+    "../../../middlewares/auth.middleware"
+);
+
+const controller = require("./exam-schedule.controller");
+const validation = require("./exam-schedule.validation");
+
+// Middleware kiểm tra dữ liệu Joi
+const validate = (schema, source = "body") => {
+    return (req, res, next) => {
+        const { error, value } = schema.validate(
+            req[source],
+            {
+                abortEarly: false,
+                stripUnknown: true,
+                convert: true
+            }
+        );
+
+        if (error) {
+            return res.status(400).json({
+                success: false,
+                message: "Dữ liệu không hợp lệ",
+                errors: error.details.map(
+                    (item) => item.message
+                )
+            });
+        }
+
+        if (source === "body") {
+            req.body = value;
+        } else if (source === "query") {
+            req.validatedQuery = value;
+        } else if (source === "params") {
+            req.validatedParams = value;
+        }
+
+        next();
+    };
+};
+
+// Middleware phân quyền
+const allowRoles = (...roles) => {
+    return (req, res, next) => {
+        if (!roles.includes(req.user?.role)) {
+            return res.status(403).json({
+                success: false,
+                message:
+                    "Bạn không có quyền thực hiện chức năng này"
+            });
+        }
+
+        next();
+    };
+};
+
+// Tất cả API yêu cầu đăng nhập
+router.use(authenticate);
+
+// 1. Admin tạo lịch thi
+router.post(
+    "/",
+    allowRoles("admin"),
+    validate(validation.createExamScheduleSchema),
+    controller.createExamSchedule
+);
+
+// 2. Admin xem danh sách lịch thi
+router.get(
+    "/",
+    allowRoles("admin"),
+    validate(validation.examScheduleQuerySchema, "query"),
+    controller.getExamSchedules
+);
+
+// 3. Admin xem chi tiết lịch thi
+router.get(
+    "/:examScheduleId",
+    allowRoles("admin"),
+    validate(validation.examScheduleIdParamsSchema, "params"),
+    controller.getExamScheduleById
+);
+
+// 4. Admin cập nhật lịch thi
+router.patch(
+    "/:examScheduleId",
+    allowRoles("admin"),
+    validate(validation.examScheduleIdParamsSchema, "params"),
+    validate(validation.updateExamScheduleSchema),
+    controller.updateExamSchedule
+);
+
+module.exports = router;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\exam-schedule\exam-schedule.service.js ==========
+
+const mongoose = require("mongoose");
+
+const ExamSchedule = require("./exam-schedule.model");
+const CourseClass = require("../../attendance/models/course-class.model");
+const CourseEnrollment = require("../../attendance/models/course-enrollment.model");
+
+
+const notificationService = require("../../notifications/notification.service");
+
+// Hàm tạo lỗi
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+// Kiểm tra ObjectId
+const validateObjectId = (id) => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError("ID không hợp lệ", 400);
+    }
+};
+
+// Lấy danh sách User ID của sinh viên đang đăng ký
+const getEnrolledUserIds = async (courseClassId) => {
+    const enrollments = await CourseEnrollment.find({
+        courseClass: courseClassId,
+        status: "enrolled"
+    })
+        .populate("student", "user")
+        .lean();
+
+    const userIds = new Set();
+
+    for (const enrollment of enrollments) {
+        const userId = enrollment.student?.user;
+
+        if (userId) {
+            userIds.add(userId.toString());
+        }
+    }
+
+    return [...userIds];
+};
+
+// Gửi thông báo lịch thi cho sinh viên
+const notifyExamSchedule = async (
+    examSchedule,
+    action = "created"
+) => {
+    const userIds = await getEnrolledUserIds(
+        examSchedule.courseClass
+    );
+
+    const courseClass = await CourseClass.findById(
+        examSchedule.courseClass
+    ).populate("subject", "subjectCode subjectName");
+
+    if (!courseClass) {
+        throw createError("Không tìm thấy lớp học phần", 404);
+    }
+
+    const subjectName =
+        courseClass.subject?.subjectName || courseClass.name;
+
+    const startTime = new Date(
+        examSchedule.startAt
+    ).toLocaleString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh"
+    });
+
+    let title;
+    let message;
+
+    if (action === "created") {
+        title = "Thông báo lịch thi mới";
+        message = `Môn ${subjectName} có lịch thi vào ${startTime}, phòng ${examSchedule.room}.`;
+    } else if (action === "cancelled") {
+        title = "Thông báo hủy lịch thi";
+        message = `Lịch thi môn ${subjectName} vào ${startTime} đã bị hủy.`;
+    } else {
+        title = "Thông báo thay đổi lịch thi";
+        message = `Lịch thi môn ${subjectName} đã được cập nhật. Thời gian: ${startTime}, phòng ${examSchedule.room}.`;
+    }
+
+    const results = await Promise.allSettled(
+        userIds.map((recipient) =>
+            notificationService.createNotification({
+                recipient,
+                title,
+                message,
+                type: "exam_schedule",
+                source: "academic",
+                referenceId: examSchedule._id,
+                actionUrl: ""
+            })
+        )
+    );
+
+    return {
+        totalRecipients: userIds.length,
+        sent: results.filter(
+            (result) =>
+                result.status === "fulfilled" &&
+                result.value?.skipped === false
+        ).length,
+        skipped: results.filter(
+            (result) =>
+                result.status === "fulfilled" &&
+                result.value?.skipped === true
+        ).length,
+        failed: results.filter(
+            (result) => result.status === "rejected"
+        ).length
+    };
+};
+
+// 1. Tạo lịch thi
+const createExamSchedule = async (data) => {
+    validateObjectId(data.courseClass);
+
+    const courseClass = await CourseClass.findById(
+        data.courseClass
+    );
+
+    if (!courseClass) {
+        throw createError("Không tìm thấy lớp học phần", 404);
+    }
+
+    if (courseClass.status === "cancelled") {
+        throw createError(
+            "Không thể tạo lịch thi cho lớp học phần đã hủy",
+            400
+        );
+    }
+
+    const examSchedule = await ExamSchedule.create(data);
+
+    const notification = await notifyExamSchedule(
+        examSchedule,
+        "created"
+    );
+
+    return {
+        examSchedule,
+        notification
+    };
+};
+
+// 2. Lấy danh sách lịch thi
+const getExamSchedules = async (query = {}) => {
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
+
+    const filter = {};
+
+    if (query.courseClass) {
+        filter.courseClass = query.courseClass;
+    }
+
+    if (query.status) {
+        filter.status = query.status;
+    }
+
+    if (query.examType) {
+        filter.examType = query.examType;
+    }
+
+    const [data, total] = await Promise.all([
+        ExamSchedule.find(filter)
+            .populate({
+                path: "courseClass",
+                populate: [
+                    {
+                        path: "subject",
+                        select: "subjectCode subjectName"
+                    },
+                    {
+                        path: "semester",
+                        select: "semesterCode semesterName"
+                    }
+                ]
+            })
+            .sort({ startAt: 1 })
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .lean(),
+
+        ExamSchedule.countDocuments(filter)
+    ]);
+
+    return {
+        data,
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit)
+    };
+};
+
+// 3. Lấy chi tiết lịch thi
+const getExamScheduleById = async (examScheduleId) => {
+    validateObjectId(examScheduleId);
+
+    const examSchedule = await ExamSchedule.findById(
+        examScheduleId
+    ).populate({
+        path: "courseClass",
+        populate: ["subject", "semester"]
+    });
+
+    if (!examSchedule) {
+        throw createError("Không tìm thấy lịch thi", 404);
+    }
+
+    return examSchedule;
+};
+
+// 4. Cập nhật lịch thi
+const updateExamSchedule = async (
+    examScheduleId,
+    data
+) => {
+    validateObjectId(examScheduleId);
+
+    const examSchedule = await ExamSchedule.findById(
+        examScheduleId
+    );
+
+    if (!examSchedule) {
+        throw createError("Không tìm thấy lịch thi", 404);
+    }
+
+    const startAt = data.startAt
+        ? new Date(data.startAt)
+        : examSchedule.startAt;
+
+    const endAt = data.endAt
+        ? new Date(data.endAt)
+        : examSchedule.endAt;
+
+    if (endAt <= startAt) {
+        throw createError(
+            "Thời gian kết thúc phải sau thời gian bắt đầu",
+            400
+        );
+    }
+
+    Object.assign(examSchedule, data);
+
+    await examSchedule.save();
+
+    const notification = await notifyExamSchedule(
+        examSchedule,
+        examSchedule.status === "cancelled"
+            ? "cancelled"
+            : "updated"
+    );
+
+    return {
+        examSchedule,
+        notification
+    };
+};
+
+module.exports = {
+    createExamSchedule,
+    getExamSchedules,
+    getExamScheduleById,
+    updateExamSchedule
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\exam-schedule\exam-schedule.validation.js ==========
+
+const Joi = require("joi");
+
+// Kiểm tra MongoDB ObjectId
+const objectId = Joi.string()
+    .hex()
+    .length(24);
+
+// Kiểm tra thời gian bắt đầu và kết thúc
+const validateExamTime = (value, helpers) => {
+    if (
+        new Date(value.endAt).getTime() <=
+        new Date(value.startAt).getTime()
+    ) {
+        return helpers.error("any.custom", {
+            message: "Thời gian kết thúc phải sau thời gian bắt đầu"
+        });
+    }
+
+    return value;
+};
+
+// 1. Validation tạo lịch thi
+const createExamScheduleSchema = Joi.object({
+    courseClass: objectId.required(),
+
+    startAt: Joi.date().iso().required(),
+
+    endAt: Joi.date().iso().greater(
+        Joi.ref("startAt")
+    ).required(),
+
+    room: Joi.string().trim().max(100).required(),
+
+    location: Joi.string().trim().max(200).allow("")
+        .default(""),
+
+    examType: Joi.string().valid(
+        "midterm",
+        "final",
+        "retake"
+    ).required(),
+
+    status: Joi.string().valid(
+        "scheduled",
+        "postponed",
+        "cancelled",
+        "completed"
+    ).default("scheduled"),
+
+    note: Joi.string().trim().max(1000).allow("")
+        .default("")
+});
+
+// 2. Validation cập nhật lịch thi
+const updateExamScheduleSchema = Joi.object({
+    startAt: Joi.date().iso(),
+
+    endAt: Joi.date().iso(),
+
+    room: Joi.string().trim().max(100),
+
+    location: Joi.string().trim().max(200).allow(""),
+
+    examType: Joi.string().valid(
+        "midterm",
+        "final",
+        "retake"
+    ),
+
+    status: Joi.string().valid(
+        "scheduled",
+        "postponed",
+        "cancelled",
+        "completed"
+    ),
+
+    note: Joi.string().trim().max(1000).allow("")
+}).min(1);
+
+// 3. Validation ID lịch thi
+const examScheduleIdParamsSchema = Joi.object({
+    examScheduleId: objectId.required()
+});
+
+// 4. Validation lọc danh sách lịch thi
+const examScheduleQuerySchema = Joi.object({
+    courseClass: objectId,
+
+    status: Joi.string().valid(
+        "scheduled",
+        "postponed",
+        "cancelled",
+        "completed"
+    ),
+
+    examType: Joi.string().valid(
+        "midterm",
+        "final",
+        "retake"
+    ),
+
+    page: Joi.number().integer().min(1).default(1),
+
+    limit: Joi.number().integer().min(1).max(100)
+        .default(20)
+});
+
+module.exports = {
+    createExamScheduleSchema,
+    updateExamScheduleSchema,
+    examScheduleIdParamsSchema,
+    examScheduleQuerySchema
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\leave\academic-leave.controller.js ==========
+const academicLeaveService = require(
+    "./academic-leave.service"
+);
+
+// =====================================================
+// 1. TAO HO SO BAO LUU
+// =====================================================
+
+const createAcademicLeave = async (req, res, next) => {
+    try {
+        const leave = await academicLeaveService.createAcademicLeave(
+            req.body,
+            req.user.userId
+        );
+
+        return res.status(201).json({
+            success: true,
+            message: "Tao ho so bao luu thanh cong",
+            data: leave
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 2. LAY LICH SU BAO LUU CUA SINH VIEN
+// =====================================================
+
+const getStudentAcademicLeaves = async (req, res, next) => {
+    try {
+        const result = await academicLeaveService.getStudentAcademicLeaves(
+            req.params.studentId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Lay lich su bao luu thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 3. HUY HO SO BAO LUU
+// =====================================================
+
+const cancelAcademicLeave = async (req, res, next) => {
+    try {
+        const leave = await academicLeaveService.cancelAcademicLeave(
+            req.params.leaveId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Huy ho so bao luu thanh cong",
+            data: leave
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// EXPORT
+// =====================================================
+
+module.exports = {
+    createAcademicLeave,
+    getStudentAcademicLeaves,
+    cancelAcademicLeave
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\leave\academic-leave.model.js ==========
+const mongoose = require("mongoose");
+
+const academicLeaveSchema = new mongoose.Schema(
+    {
+        // Sinh vien bao luu
+        student: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "StudentProfile",
+            required: true,
+            index: true
+        },
+
+        // Ngay bat dau bao luu
+        startDate: {
+            type: Date,
+            required: true
+        },
+
+        // Ngay ket thuc bao luu (khong bao gom ngay nay)
+        endDate: {
+            type: Date,
+            required: true
+        },
+
+        // Ly do bao luu
+        reason: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        // Trang thai ho so bao luu
+        status: {
+            type: String,
+            enum: ["approved", "cancelled"],
+            default: "approved"
+        },
+
+        // Nguoi phe duyet
+        approvedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        // Ghi chu
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+// Ngay ket thuc phai sau ngay bat dau
+academicLeaveSchema.pre("validate", function () {
+    if (
+        this.startDate &&
+        this.endDate &&
+        this.endDate <= this.startDate
+    ) {
+        this.invalidate(
+            "endDate",
+            "Ngay ket thuc bao luu phai sau ngay bat dau"
+        );
+    }
+});
+
+// Ho tro truy van lich su bao luu
+academicLeaveSchema.index({
+    student: 1,
+    startDate: 1,
+    endDate: 1
+});
+
+module.exports = mongoose.model(
+    "AcademicLeave",
+    academicLeaveSchema
+);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\leave\academic-leave.routes.js ==========
+const express = require("express");
+
+const authenticate = require(
+    "../../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../../middlewares/role.middleware"
+);
+
+const {
+    createAcademicLeave,
+    getStudentAcademicLeaves,
+    cancelAcademicLeave
+} = require("./academic-leave.controller");
+
+const router = express.Router();
+
+// Tat ca API bao luu chi danh cho admin.
+router.use(authenticate);
+router.use(authorize("admin"));
+
+// POST /api/academic/leaves
+router.post("/", createAcademicLeave);
+
+// GET /api/academic/leaves/students/:studentId
+router.get(
+    "/students/:studentId",
+    getStudentAcademicLeaves
+);
+
+// PATCH /api/academic/leaves/:leaveId/cancel
+router.patch(
+    "/:leaveId/cancel",
+    cancelAcademicLeave
+);
+
+module.exports = router;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\leave\academic-leave.service.js ==========
+
+const mongoose = require("mongoose");
+
+const AcademicLeave = require("./academic-leave.model");
+const StudentProfile = require("../../students/student-profile.model");
+
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+const validateId = (id, fieldName = "ID") => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError(`${fieldName} không hợp lệ`);
+    }
+};
+
+const parseDate = (value, fieldName) => {
+    const date = new Date(value);
+
+    if (!value || Number.isNaN(date.getTime())) {
+        throw createError(`${fieldName} không hợp lệ`);
+    }
+
+    return date;
+};
+
+// Kiểm tra một hồ sơ có đang có hiệu lực hay không
+const isLeaveActive = (leave, now = new Date()) => {
+    return (
+        leave.status === "approved" &&
+        new Date(leave.startDate) <= now &&
+        now < new Date(leave.endDate)
+    );
+};
+
+// Tạo hồ sơ bảo lưu
+const createAcademicLeave = async (data, adminId) => {
+    const {
+        student,
+        startDate,
+        endDate,
+        reason,
+        note = ""
+    } = data;
+
+    validateId(student, "Student ID");
+
+    if (adminId != null) {
+        validateId(adminId, "Admin ID");
+    }
+
+    if (typeof reason !== "string" || !reason.trim()) {
+        throw createError("Lý do bảo lưu không được để trống");
+    }
+
+    const start = parseDate(startDate, "Ngày bắt đầu");
+    const end = parseDate(endDate, "Ngày kết thúc");
+
+    if (end <= start) {
+        throw createError(
+            "Ngày kết thúc phải sau ngày bắt đầu"
+        );
+    }
+
+    const studentProfile = await StudentProfile.findById(student);
+
+    if (!studentProfile) {
+        throw createError("Không tìm thấy sinh viên", 404);
+    }
+
+    if (
+        ["graduated", "withdrawn"].includes(
+            studentProfile.academicStatus
+        )
+    ) {
+        throw createError(
+            "Sinh viên đã tốt nghiệp hoặc thôi học không thể tạo bảo lưu"
+        );
+    }
+
+    // Kiểm tra khoảng thời gian bảo lưu chồng lấn
+    const overlappingLeave = await AcademicLeave.findOne({
+        student,
+        status: "approved",
+        startDate: { $lt: end },
+        endDate: { $gt: start }
+    });
+
+    if (overlappingLeave) {
+        throw createError(
+            "Thời gian bảo lưu trùng với một hồ sơ đã duyệt",
+            409
+        );
+    }
+
+    const leave = await AcademicLeave.create({
+        student,
+        startDate: start,
+        endDate: end,
+        reason: reason.trim(),
+        note,
+        approvedBy: adminId || null,
+        status: "approved"
+    });
+
+    // Chỉ đổi trạng thái nếu bảo lưu đang có hiệu lực
+    // và sinh viên hiện đang ở trạng thái studying.
+    if (
+        isLeaveActive(leave) &&
+        studentProfile.academicStatus === "studying"
+    ) {
+        await StudentProfile.updateOne(
+            {
+                _id: student,
+                academicStatus: "studying"
+            },
+            {
+                $set: { academicStatus: "reserved" }
+            }
+        );
+    }
+
+    return leave;
+};
+
+// Lấy lịch sử bảo lưu của sinh viên
+const getStudentAcademicLeaves = async (studentId) => {
+    validateId(studentId, "Student ID");
+
+    const student = await StudentProfile.findById(studentId);
+
+    if (!student) {
+        throw createError("Không tìm thấy sinh viên", 404);
+    }
+
+    const leaves = await AcademicLeave.find({
+        student: studentId
+    })
+        .populate("approvedBy", "email role")
+        .sort({ startDate: -1 })
+        .lean();
+
+    const now = new Date();
+
+    return {
+        student: {
+            id: student._id,
+            studentCode: student.studentCode,
+            fullName: student.fullName,
+            academicStatus: student.academicStatus
+        },
+        total: leaves.length,
+        leaves: leaves.map(leave => ({
+            ...leave,
+            isActive: isLeaveActive(leave, now)
+        }))
+    };
+};
+
+// Hủy một hồ sơ bảo lưu
+const cancelAcademicLeave = async (leaveId) => {
+    validateId(leaveId, "Leave ID");
+
+    const leave = await AcademicLeave.findById(leaveId);
+
+    if (!leave) {
+        throw createError("Không tìm thấy hồ sơ bảo lưu", 404);
+    }
+
+    if (leave.status === "cancelled") {
+        throw createError(
+            "Hồ sơ bảo lưu đã được hủy",
+            409
+        );
+    }
+
+    leave.status = "cancelled";
+    await leave.save();
+
+    // Kiểm tra còn đợt bảo lưu nào đang có hiệu lực không
+    const now = new Date();
+
+    const anotherActiveLeave = await AcademicLeave.exists({
+        student: leave.student,
+        status: "approved",
+        startDate: { $lte: now },
+        endDate: { $gt: now }
+    });
+
+    if (!anotherActiveLeave) {
+        await StudentProfile.updateOne(
+            {
+                _id: leave.student,
+                academicStatus: "reserved"
+            },
+            {
+                $set: { academicStatus: "studying" }
+            }
+        );
+    }
+
+    return leave;
+};
+
+// Tính tổng số ngày bảo lưu đã được duyệt
+// Gộp khoảng thời gian để tránh cộng trùng
+const calculateLeaveDays = async (
+    studentId,
+    untilDate = new Date()
+) => {
+    validateId(studentId, "Student ID");
+
+    const until = parseDate(untilDate, "Ngày tính");
+
+    const leaves = await AcademicLeave.find({
+        student: studentId,
+        status: "approved",
+        startDate: { $lt: until }
+    })
+        .sort({ startDate: 1 })
+        .lean();
+
+    const intervals = leaves
+        .map(leave => ({
+            start: new Date(leave.startDate).getTime(),
+            end: Math.min(
+                new Date(leave.endDate).getTime(),
+                until.getTime()
+            )
+        }))
+        .filter(item => item.end > item.start);
+
+    let totalMilliseconds = 0;
+    let currentStart = null;
+    let currentEnd = null;
+
+    for (const interval of intervals) {
+        if (currentStart === null) {
+            currentStart = interval.start;
+            currentEnd = interval.end;
+        } else if (interval.start <= currentEnd) {
+            currentEnd = Math.max(currentEnd, interval.end);
+        } else {
+            totalMilliseconds += currentEnd - currentStart;
+            currentStart = interval.start;
+            currentEnd = interval.end;
+        }
+    }
+
+    if (currentStart !== null) {
+        totalMilliseconds += currentEnd - currentStart;
+    }
+
+    return Math.floor(
+        totalMilliseconds / (24 * 60 * 60 * 1000)
+    );
+};
+
+module.exports = {
+    createAcademicLeave,
+    getStudentAcademicLeaves,
+    cancelAcademicLeave,
+    calculateLeaveDays,
+    isLeaveActive
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\models\academic-record.model.js ==========
+
+const mongoose = require("mongoose");
+
+// Schema lưu trữ kết quả học tập của sinh viên
+const academicRecordSchema = new mongoose.Schema(
+    {
+        // Sinh viên sở hữu kết quả học tập
+        student: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "StudentProfile",
+            required: true
+        },
+
+        // Môn học mà sinh viên đã đăng ký hoặc đã học
+        subject: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Subject",
+            required: true
+        },
+
+        // Học kỳ sinh viên thực hiện môn học
+        semester: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Semester",
+            required: true
+        },
+
+        // Số lần sinh viên đã học môn này
+        // Ví dụ: lần 1, lần 2 (học lại), lần 3
+        attemptNumber: {
+            type: Number,
+            required: true,
+            min: 1,
+            default: 1
+        },
+
+        // Điểm tổng kết theo thang điểm 10
+        finalScore10: {
+            type: Number,
+            min: 0,
+            max: 10,
+            default: null
+        },
+
+        // Điểm quy đổi theo thang điểm 4
+        gradePoint4: {
+            type: Number,
+            min: 0,
+            max: 4,
+            default: null
+        },
+
+        // Số tín chỉ tại thời điểm ghi nhận kết quả
+        // Giúp bảo toàn dữ liệu khi số tín chỉ môn học thay đổi
+        creditsSnapshot: {
+            type: Number,
+            required: true,
+            min: 0
+        },
+
+        // Xác định môn học có được tính vào GPA hay không
+        includedInGPA: {
+            type: Boolean,
+            default: true
+        },
+
+        // Trạng thái xử lý kết quả học tập
+        status: {
+            type: String,
+            enum: [
+                "pending",
+                "confirmed",
+                "rejected",
+                "cancelled"
+            ],
+            default: "pending"
+        },
+
+        // Thời điểm kết quả được xác nhận chính thức
+        confirmedAt: {
+            type: Date,
+            default: null
+        },
+
+        // Trạng thái đạt hoặc trượt môn học
+        // null: Chưa có kết quả xác nhận
+        // true: Đạt môn
+        // false: Trượt môn
+        isPassed: {
+            type: Boolean,
+            default: null
+        }
+    },
+    {
+        // Tự động tạo createdAt và updatedAt
+        timestamps: true,
+
+        // Không tạo trường __v
+        versionKey: false
+    }
+);
+
+// Không cho phép trùng lần học của cùng sinh viên và môn học
+academicRecordSchema.index(
+    {
+        student: 1,
+        subject: 1,
+        attemptNumber: 1
+    },
+    {
+        unique: true
+    }
+);
+
+// Tối ưu truy vấn kết quả học tập theo sinh viên và học kỳ
+academicRecordSchema.index({
+    student: 1,
+    semester: 1
+});
+
+// Tối ưu truy vấn lịch sử học lại theo sinh viên và môn học
+academicRecordSchema.index({
+    student: 1,
+    subject: 1,
+    status: 1
+});
+
+// Kiểm tra dữ liệu trước khi lưu kết quả học tập
+academicRecordSchema.pre("validate", function () {
+
+    // Chỉ kiểm tra các điều kiện bắt buộc khi kết quả đã xác nhận
+    if (this.status === "confirmed") {
+
+        // Kiểm tra điểm hệ 10
+        if (
+            this.finalScore10 === null ||
+            this.finalScore10 === undefined
+        ) {
+            this.invalidate(
+                "finalScore10",
+                "Kết quả xác nhận phải có điểm hệ 10"
+            );
+        }
+
+        // Kiểm tra điểm hệ 4
+        if (
+            this.gradePoint4 === null ||
+            this.gradePoint4 === undefined
+        ) {
+            this.invalidate(
+                "gradePoint4",
+                "Kết quả xác nhận phải có điểm hệ 4"
+            );
+        }
+
+        // Kiểm tra trạng thái đạt hoặc trượt
+        if (
+            this.isPassed === null ||
+            this.isPassed === undefined
+        ) {
+            this.invalidate(
+                "isPassed",
+                "Kết quả xác nhận phải xác định trạng thái đạt hoặc trượt"
+            );
+        }
+
+        // Ghi nhận thời điểm xác nhận nếu chưa có
+        if (!this.confirmedAt) {
+            this.confirmedAt = new Date();
+        }
+    }
+});
+
+// Tạo Model AcademicRecord từ Schema
+const AcademicRecord = mongoose.model(
+    "AcademicRecord",
+    academicRecordSchema
+);
+
+// Xuất Model để sử dụng trong Service và Controller
+module.exports = AcademicRecord;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\models\semester.model.js ==========
+
+const mongoose = require("mongoose");
+
+const semesterSchema = new mongoose.Schema(
+    {
+        // Mã học kỳ
+        semesterCode: {
+            type: String,
+            required: [true, "Mã học kỳ không được để trống"],
+            unique: true,
+            trim: true,
+            uppercase: true
+        },
+
+        // Tên học kỳ
+        semesterName: {
+            type: String,
+            required: [true, "Tên học kỳ không được để trống"],
+            trim: true
+        },
+
+        // Năm học
+        academicYear: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        // Ngày bắt đầu
+        startDate: {
+            type: Date,
+            required: true
+        },
+
+        // Ngày kết thúc
+        endDate: {
+            type: Date,
+            required: true
+        },
+
+        // Trạng thái học kỳ
+        status: {
+            type: String,
+            enum: [
+                "upcoming",
+                "ongoing",
+                "completed",
+                "cancelled"
+            ],
+            default: "upcoming"
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+// Kiểm tra ngày bắt đầu và kết thúc
+semesterSchema.pre("validate", function () {
+    if (
+        this.startDate &&
+        this.endDate &&
+        this.endDate <= this.startDate
+    ) {
+        this.invalidate(
+            "endDate",
+            "Ngày kết thúc phải sau ngày bắt đầu"
+        );
+    }
+});
+
+// Index tìm kiếm học kỳ theo năm học
+semesterSchema.index({ academicYear: 1, startDate: 1 });
+
+const Semester = mongoose.model("Semester", semesterSchema);
+
+module.exports = Semester;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\models\student-semester-progress.model.js ==========
+const mongoose = require("mongoose");
+
+const studentSemesterProgressSchema = new mongoose.Schema(
+    {
+        student: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "StudentProfile",
+            required: true
+        },
+
+        semester: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Semester",
+            required: true
+        },
+
+        semesterNumber: {
+            type: Number,
+            required: true,
+            min: 1
+        },
+
+        status: {
+            type: String,
+            enum: [
+                "planned",
+                "studying",
+                "completed",
+                "paused"
+            ],
+            default: "planned"
+        },
+
+        completedAt: {
+            type: Date,
+            default: null
+        },
+
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+// Moi sinh vien chi co mot ban ghi cho mot hoc ky thuc te.
+studentSemesterProgressSchema.index(
+    { student: 1, semester: 1 },
+    { unique: true }
+);
+
+// Moi sinh vien chi co mot ban ghi cho mot hoc ky trong CTDT.
+studentSemesterProgressSchema.index(
+    { student: 1, semesterNumber: 1 },
+    { unique: true }
+);
+
+module.exports = mongoose.model(
+    "StudentSemesterProgress",
+    studentSemesterProgressSchema
+);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\academic\models\subject.model.js ==========
+
+const mongoose = require("mongoose");
+
+const subjectSchema = new mongoose.Schema(
+    {
+        // Mã môn học
+        subjectCode: {
+            type: String,
+            required: [true, "Mã môn học không được để trống"],
+            unique: true,
+            trim: true,
+            uppercase: true
+        },
+
+        // Tên môn học
+        subjectName: {
+            type: String,
+            required: [true, "Tên môn học không được để trống"],
+            trim: true
+        },
+
+        // Số tín chỉ
+        credits: {
+            type: Number,
+            required: true,
+            min: [0, "Số tín chỉ không được âm"]
+        },
+
+        // Mô tả môn học
+        description: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        // Có tính vào GPA hay không
+        isIncludedInGPA: {
+            type: Boolean,
+            default: true
+        },
+
+        // Trạng thái môn học
+        status: {
+            type: String,
+            enum: ["active", "inactive"],
+            default: "active"
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+// Tạo index tìm kiếm môn học
+subjectSchema.index({ subjectName: 1 });
+
+const Subject = mongoose.model("Subject", subjectSchema);
+
+module.exports = Subject;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\attendance.config.js ==========
+module.exports = {
+    SESSIONS_PER_CREDIT: 5,
+    LATE_PER_ABSENCE: 2,
+    ATTENDANCE_STATUSES: [
+        "present",
+        "absent",
+        "late",
+        "excused"
+    ]
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\attendance.controller.js ==========
+const attendanceService = require("./attendance.service");
+
+// =====================================================
+// 1. LOP HOC PHAN
+// =====================================================
+
+const createCourseClass = async (req, res, next) => {
+    try {
+        const courseClass = await attendanceService.createCourseClass(
+            req.body
+        );
+
+        return res.status(201).json({
+            success: true,
+            data: courseClass
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getCourseClasses = async (req, res, next) => {
+    try {
+        const classes = await attendanceService.getCourseClasses(req.user);
+
+        return res.status(200).json({
+            success: true,
+            data: classes
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 2. GHI DANH VA BUOI HOC
+// =====================================================
+
+const enrollStudents = async (req, res, next) => {
+    try {
+        const enrollments = await attendanceService.enrollStudents(
+            req.params.courseClassId,
+            req.body.studentIds
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: enrollments
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const createCourseSession = async (req, res, next) => {
+    try {
+        const session = await attendanceService.createCourseSession(
+            req.params.courseClassId,
+            req.body,
+            req.user
+        );
+
+        return res.status(201).json({
+            success: true,
+            data: session
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 3. DIEM DANH VA TRA CUU
+// =====================================================
+
+const saveAttendanceRecords = async (req, res, next) => {
+    try {
+        const summaries = await attendanceService.saveAttendanceRecords(
+            req.params.courseSessionId,
+            req.body.records,
+            req.user
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: summaries
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getCourseClassSummary = async (req, res, next) => {
+    try {
+        const summary = await attendanceService.getCourseClassSummary(
+            req.params.courseClassId,
+            req.user
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: summary
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getStudentAttendance = async (req, res, next) => {
+    try {
+        const attendance = await attendanceService.getStudentAttendance(
+            req.params.studentId,
+            req.user
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: attendance
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+const enrollAdministrativeClassStudents = async (
+    req,
+    res,
+    next
+) => {
+    try {
+        const result =
+            await attendanceService.enrollAdministrativeClassStudents(
+                req.params.courseClassId
+            );
+
+        return res.status(200).json({
+            success: true,
+            message: "Ghi danh sinh vien theo lop hanh chinh thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+module.exports = {
+    createCourseClass,
+    getCourseClasses,
+    enrollStudents,
+    enrollAdministrativeClassStudents,
+    createCourseSession,
+    saveAttendanceRecords,
+    getCourseClassSummary,
+    getStudentAttendance
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\attendance.routes.js ==========
+
+const express = require("express");
+const router = express.Router();
+
+const authenticate = require("../../middlewares/auth.middleware");
+
+const {
+    requirePermission
+} = require("../../middlewares/permission.middleware");
+
+const {
+    checkStudentAccess
+} = require("../../middlewares/student-access.middleware");
+
+const controller = require("./attendance.controller");
+
+// =====================================================
+// AUTHENTICATION
+// =====================================================
+
+router.use(authenticate);
+
+// =====================================================
+// QUAN LY LOP HOC PHAN - ADMIN
+// =====================================================
+
+// Tao lop hoc phan
+router.post(
+    "/classes",
+    requirePermission("attendance:write"),
+    requireRole("admin"),
+    controller.createCourseClass
+);
+
+// Ghi danh sinh vien
+router.post(
+    "/classes/:courseClassId/enrollments",
+    requirePermission("attendance:write"),
+    requireRole("admin"),
+    controller.enrollStudents
+);
+
+// Tu dong ghi danh theo lop hanh chinh
+router.post(
+    "/course-classes/:courseClassId/enroll-administrative-class",
+    requirePermission("attendance:write"),
+    requireRole("admin"),
+    controller.enrollAdministrativeClassStudents
+);
+
+// =====================================================
+// XEM LOP HOC PHAN
+// =====================================================
+
+router.get(
+    "/classes",
+    requirePermission("attendance:read"),
+    requireRole("admin", "instructor"),
+    controller.getCourseClasses
+);
+
+// =====================================================
+// GIANG VIEN QUAN LY DIEM DANH
+// =====================================================
+
+// Tao buoi hoc
+router.post(
+    "/classes/:courseClassId/sessions",
+    requirePermission("attendance:write"),
+    requireRole("admin", "instructor"),
+    controller.createCourseSession
+);
+
+// Luu diem danh
+router.put(
+    "/sessions/:courseSessionId/records",
+    requirePermission("attendance:write"),
+    requireRole("admin", "instructor"),
+    controller.saveAttendanceRecords
+);
+
+// Tong hop chuyen can lop hoc phan
+router.get(
+    "/classes/:courseClassId/summary",
+    requirePermission("attendance:read"),
+    requireRole("admin", "instructor"),
+    controller.getCourseClassSummary
+);
+
+// =====================================================
+// SINH VIEN XEM DIEM DANH
+// =====================================================
+
+router.get(
+    "/students/:studentId",
+    requirePermission("attendance:read"),
+    requireRole("admin", "student"),
+    checkStudentAccess(),
+    controller.getStudentAttendance
+);
+
+module.exports = router;
+
+// Middleware gioi han vai tro cho cac nghiep vu
+// chua duoc tach thanh permission rieng.
+function requireRole(...roles) {
+    return (req, res, next) => {
+        if (!roles.includes(req.user?.role)) {
+            return res.status(403).json({
+                success: false,
+                message: "Ban khong co quyen thuc hien chuc nang nay"
+            });
+        }
+
+        next();
+    };
+}
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\attendance.service.js ==========
+const mongoose = require("mongoose");
+const AdministrativeClass = require(
+    "../administrative-class/administrative-class.model"
+);
+const scheduleService = require(
+    "./schedule/course-schedule.service"
+);
+const Subject = require("../academic/models/subject.model");
+const Semester = require("../academic/models/semester.model");
+const StudentProfile = require("../students/student-profile.model");
+const User = require("../users/user.model");
+const AcademicAlert = require("../analytics/academic-alert.model");
+
+const CourseClass = require("./models/course-class.model");
+const CourseEnrollment = require("./models/course-enrollment.model");
+const CourseSession = require("./models/course-session.model");
+const AttendanceRecord = require("./models/attendance-record.model");
+
+const CONFIG = require("./attendance.config");
+
+// =====================================================
+// 1. HAM HO TRO
+// =====================================================
+
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+const validateObjectId = (id, fieldName) => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError(`${fieldName} khong hop le`);
+    }
+};
+
+const findOrThrow = async (Model, id, name) => {
+    validateObjectId(id, `${name} ID`);
+
+    const document = await Model.findById(id);
+
+    if (!document) {
+        throw createError(`Khong tim thay ${name}`, 404);
+    }
+
+    return document;
+};
+
+const ensureClassAccess = (courseClass, requester) => {
+    if (requester.role === "admin") return;
+
+    if (
+        requester.role !== "instructor" ||
+        !courseClass.instructor ||
+        String(courseClass.instructor) !== String(requester.userId)
+    ) {
+        throw createError(
+            "Ban khong co quyen quan ly lop hoc phan nay",
+            403
+        );
+    }
+};
+const getValidAdministrativeClass = async (classId) => {
+    const administrativeClass = await findOrThrow(
+        AdministrativeClass,
+        classId,
+        "lop hanh chinh"
+    );
+
+    if (administrativeClass.status !== "active") {
+        throw createError(
+            "Lop hanh chinh khong hoat dong",
+            422
+        );
+    }
+
+    return administrativeClass;
+};
+// =====================================================
+// 2. TINH TOAN CHUYEN CAN
+// =====================================================
+
+const calculateAttendanceResult = (courseClass, records) => {
+    if (!courseClass.attendanceRequired) {
+        return {
+            attendanceRequired: false,
+            absentCount: 0,
+            lateCount: 0,
+            excusedCount: 0,
+            equivalentAbsences: 0,
+            maxAllowedAbsences: null,
+            status: "not_required",
+            isWarning: false,
+            isExamIneligible: false
+        };
+    }
+
+    const absentCount = records.filter(
+        record => record.status === "absent"
+    ).length;
+
+    const lateCount = records.filter(
+        record => record.status === "late"
+    ).length;
+
+    const excusedCount = records.filter(
+        record => record.status === "excused"
+    ).length;
+
+    const equivalentAbsences =
+        absentCount +
+        Math.floor(lateCount / CONFIG.LATE_PER_ABSENCE);
+
+    const maxAllowedAbsences = Number(
+        courseClass.maxAllowedAbsences
+    );
+
+    const isExamIneligible =
+        equivalentAbsences > maxAllowedAbsences;
+
+    const isWarning =
+        equivalentAbsences > 0 &&
+        equivalentAbsences >= maxAllowedAbsences &&
+        !isExamIneligible;
+
+    return {
+        attendanceRequired: true,
+        absentCount,
+        lateCount,
+        excusedCount,
+        equivalentAbsences,
+        maxAllowedAbsences,
+        status: isExamIneligible
+            ? "exam_ineligible"
+            : isWarning
+                ? "warning"
+                : "normal",
+        isWarning,
+        isExamIneligible
+    };
+};
+
+// =====================================================
+// 3. QUAN LY LOP HOC PHAN
+// =====================================================
+
+const createCourseClass = async (data) => {
+    const subject = await findOrThrow(
+        Subject,
+        data.subject,
+        "mon hoc"
+    );
+
+    await findOrThrow(
+        Semester,
+        data.semester,
+        "hoc ky"
+    );
+
+    if (data.instructor) {
+        const instructor = await findOrThrow(
+            User,
+            data.instructor,
+            "giang vien"
+        );
+
+        if (instructor.role !== "instructor") {
+            throw createError(
+                "Nguoi duoc phan cong phai co role instructor"
+            );
+        }
+    }
+
+    const attendanceRequired =
+        data.attendanceRequired !== false;
+
+    const defaultTotalSessions =
+        Number(subject.credits) *
+        CONFIG.SESSIONS_PER_CREDIT;
+
+    const totalSessions = attendanceRequired
+        ? Number(data.totalSessions ?? defaultTotalSessions)
+        : 0;
+
+    const maxAllowedAbsences = attendanceRequired
+        ? Number(
+            data.maxAllowedAbsences ??
+            Math.floor(totalSessions * 0.2)
+        )
+        : 0;
+
+    if (
+        attendanceRequired &&
+        (!Number.isInteger(totalSessions) || totalSessions < 1)
+    ) {
+        throw createError(
+            "Tong so buoi hoc phai la so nguyen duong"
+        );
+    }
+
+    if (
+        !Number.isInteger(maxAllowedAbsences) ||
+        maxAllowedAbsences < 0
+    ) {
+        throw createError(
+            "So buoi nghi toi da khong hop le"
+        );
+    }
+
+    if (
+        attendanceRequired &&
+        maxAllowedAbsences > totalSessions
+    ) {
+        throw createError(
+            "So buoi nghi toi da khong duoc vuot qua tong so buoi hoc",
+            422
+        );
+    }
+
+    try {
+        return await CourseClass.create({
+            ...data,
+            attendanceRequired,
+            totalSessions,
+            maxAllowedAbsences
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Ma lop hoc phan da ton tai",
+                409
+            );
+        }
+
+        throw error;
+    }
+};
+
+const getCourseClasses = async (requester) => {
+    const filter = requester.role === "instructor"
+        ? { instructor: requester.userId }
+        : {};
+
+    return CourseClass.find(filter)
+        .populate("subject", "subjectCode subjectName credits")
+        .populate("semester", "semesterCode semesterName academicYear")
+        .populate("instructor", "email role")
+        .sort({ createdAt: -1 })
+        .lean();
+};
+
+// =====================================================
+// 4. GHI DANH SINH VIEN
+// =====================================================
+
+const enrollStudents = async (courseClassId, studentIds) => {
+    await findOrThrow(
+        CourseClass,
+        courseClassId,
+        "lop hoc phan"
+    );
+
+    if (
+        !Array.isArray(studentIds) ||
+        studentIds.length === 0
+    ) {
+        throw createError(
+            "Danh sach sinh vien khong duoc de trong"
+        );
+    }
+
+    const uniqueStudentIds = [
+        ...new Set(studentIds.map(String))
+    ];
+
+    for (const studentId of uniqueStudentIds) {
+        await findOrThrow(
+            StudentProfile,
+            studentId,
+            "sinh vien"
+        );
+    }
+
+    await CourseEnrollment.bulkWrite(
+        uniqueStudentIds.map(studentId => ({
+            updateOne: {
+                filter: {
+                    courseClass: courseClassId,
+                    student: studentId
+                },
+                update: {
+                    $set: {
+                        status: "enrolled"
+                    },
+                    $setOnInsert: {
+                        courseClass: courseClassId,
+                        student: studentId
+                    }
+                },
+                upsert: true
+            }
+        }))
+    );
+
+    return CourseEnrollment.find({
+        courseClass: courseClassId,
+        student: { $in: uniqueStudentIds }
+    })
+        .populate("student", "studentCode fullName")
+        .lean();
+};
+// =====================================================
+// TU DONG GHI DANH SINH VIEN THEO LOP HANH CHINH
+// =====================================================
+
+const enrollAdministrativeClassStudents = async (
+    courseClassId
+) => {
+    const courseClass = await findOrThrow(
+        CourseClass,
+        courseClassId,
+        "lop hoc phan"
+    );
+
+    if (!courseClass.administrativeClass) {
+        throw createError(
+            "Lop hoc phan chua duoc gan lop hanh chinh",
+            422
+        );
+    }
+
+    if (courseClass.status !== "planned") {
+        throw createError(
+            "Chi duoc ghi danh khi lop hoc phan o trang thai planned",
+            422
+        );
+    }
+
+    const administrativeClass =
+        await getValidAdministrativeClass(
+            courseClass.administrativeClass
+        );
+
+    const students = await StudentProfile.find({
+        administrativeClass: administrativeClass._id,
+        academicStatus: "studying"
+    })
+        .select("_id")
+        .lean();
+
+    if (students.length === 0) {
+        throw createError(
+            "Lop hanh chinh khong co sinh vien dang hoc",
+            422
+        );
+    }
+
+    const studentIds = students.map(
+        student => student._id
+    );
+
+    // Tai su dung ham ghi danh da co
+    const enrollments = await enrollStudents(
+        courseClassId,
+        studentIds
+    );
+
+    return {
+        courseClass: {
+            id: courseClass._id,
+            classCode: courseClass.classCode,
+            name: courseClass.name
+        },
+        administrativeClass: {
+            id: administrativeClass._id,
+            classCode: administrativeClass.classCode,
+            className: administrativeClass.className
+        },
+        totalStudents: students.length,
+        enrolledStudents: enrollments.length,
+        enrollments
+    };
+};
+// =====================================================
+// 5. TAO BUOI HOC
+// =====================================================
+
+const createCourseSession = async (
+    courseClassId,
+    data,
+    requester
+) => {
+    const courseClass = await findOrThrow(
+        CourseClass,
+        courseClassId,
+        "lop hoc phan"
+    );
+
+    ensureClassAccess(courseClass, requester);
+
+    if (
+        ["cancelled", "completed"].includes(courseClass.status)
+    ) {
+        throw createError(
+            "Khong the tao buoi hoc cho lop da ket thuc hoac bi huy",
+            422
+        );
+    }
+
+    if (!courseClass.attendanceRequired) {
+        throw createError(
+            "Lop hoc phan nay khong ap dung diem danh",
+            422
+        );
+    }
+
+    const sessionNumber = Number(data.sessionNumber);
+    const sessionDate = new Date(data.sessionDate);
+
+    if (
+        !Number.isInteger(sessionNumber) ||
+        sessionNumber < 1
+    ) {
+        throw createError(
+            "So thu tu buoi hoc khong hop le"
+        );
+    }
+
+    if (Number.isNaN(sessionDate.getTime())) {
+        throw createError(
+            "Ngay hoc khong hop le"
+        );
+    }
+
+    if (sessionNumber > courseClass.totalSessions) {
+        throw createError(
+            "So buoi hoc vuot qua tong so buoi cua lop",
+            422
+        );
+    }
+
+    try {
+        return await CourseSession.create({
+            courseClass: courseClassId,
+            sessionNumber,
+            sessionDate,
+            note: data.note || "",
+            attendanceSyncStatus: "not_required"
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Buoi hoc nay da ton tai",
+                409
+            );
+        }
+
+        throw error;
+    }
+};
+
+// =====================================================
+// 6. TONG HOP CHUYEN CAN SINH VIEN
+// =====================================================
+
+const getStudentAttendanceSummary = async (
+    courseClass,
+    studentId
+) => {
+    const sessions = await CourseSession.find({
+        courseClass: courseClass._id,
+        status: "completed"
+    })
+        .select("_id")
+        .lean();
+
+    const sessionIds = sessions.map(
+        session => session._id
+    );
+
+    const records = sessionIds.length
+        ? await AttendanceRecord.find({
+            courseSession: { $in: sessionIds },
+            student: studentId
+        }).lean()
+        : [];
+
+    return {
+        student: studentId,
+        completedSessionCount: sessions.length,
+        ...calculateAttendanceResult(courseClass, records)
+    };
+};
+
+// =====================================================
+// 7. CAP NHAT CANH BAO
+// =====================================================
+
+const updateAttendanceAlert = async (
+    courseClass,
+    studentId
+) => {
+    const summary = await getStudentAttendanceSummary(
+        courseClass,
+        studentId
+    );
+
+    const syncAlert = async (
+        type,
+        shouldBeActive,
+        payload
+    ) => {
+        const filter = {
+            student: studentId,
+            courseClass: courseClass._id,
+            type
+        };
+
+        if (!shouldBeActive) {
+            await AcademicAlert.updateMany(
+                {
+                    ...filter,
+                    status: "active"
+                },
+                {
+                    $set: {
+                        status: "resolved",
+                        resolvedAt: new Date()
+                    }
+                }
+            );
+
+            return;
+        }
+
+        const alert = await AcademicAlert.findOne({
+            ...filter,
+            status: "active"
+        });
+
+        if (alert) {
+            Object.assign(alert, payload, {
+                detectedAt: new Date()
+            });
+
+            await alert.save();
+            return;
+        }
+
+        try {
+            await AcademicAlert.create({
+                ...filter,
+                semester: courseClass.semester,
+                ...payload,
+                status: "active"
+            });
+        } catch (error) {
+            if (error.code !== 11000) {
+                throw error;
+            }
+
+            const activeAlert = await AcademicAlert.findOne({
+                ...filter,
+                status: "active"
+            });
+
+            if (!activeAlert) {
+                throw error;
+            }
+
+            Object.assign(activeAlert, payload, {
+                detectedAt: new Date()
+            });
+
+            await activeAlert.save();
+        }
+    };
+
+    const details = {
+        ...summary,
+        courseClassCode: courseClass.classCode,
+        subject: courseClass.subject
+    };
+
+    await syncAlert(
+        "attendance_warning",
+        summary.isWarning,
+        {
+            severity: "medium",
+            title: "Canh bao nghi hoc",
+            message: "Sinh vien da cham nguong nghi hoc toi da.",
+            details
+        }
+    );
+
+    await syncAlert(
+        "exam_ineligible",
+        summary.isExamIneligible,
+        {
+            severity: "high",
+            title: "Khong du dieu kien du thi",
+            message: "Sinh vien da vuot qua so buoi nghi toi da.",
+            details
+        }
+    );
+
+    return summary;
+};
+
+// =====================================================
+// 8. KHOA VA DONG BO CANH BAO
+// =====================================================
+
+// Khoa theo buoi hoc de tranh hai request
+// cung luu diem danh mot buoi tai cung thoi diem.
+
+const claimSync = async (
+    sessionId,
+    allowStale = false
+) => {
+    const filter = {
+        _id: sessionId,
+        attendanceSyncStatus: {
+            $ne: "processing"
+        }
+    };
+
+    if (allowStale) {
+        filter.$or = [
+            {
+                attendanceSyncStatus: {
+                    $ne: "processing"
+                }
+            },
+            {
+                attendanceSyncStatus: "processing",
+                attendanceSyncStartedAt: {
+                    $lt: new Date(
+                        Date.now() - 10 * 60 * 1000
+                    )
+                }
+            },
+            {
+                attendanceSyncStatus: "processing",
+                attendanceSyncStartedAt: null
+            }
+        ];
+
+        delete filter.attendanceSyncStatus;
+    }
+
+    return CourseSession.findOneAndUpdate(
+        filter,
+        {
+            $set: {
+                attendanceSyncStatus: "processing",
+                attendanceSyncStartedAt: new Date(),
+                attendanceSyncedAt: null,
+                attendanceSyncError: ""
+            }
+        },
+        { new: true }
+    );
+};
+
+const markSyncResult = async (
+    sessionId,
+    status,
+    errorMessage = ""
+) => {
+    await CourseSession.updateOne(
+        {
+            _id: sessionId,
+            attendanceSyncStatus: "processing"
+        },
+        {
+            $set: {
+                attendanceSyncStatus: status,
+                attendanceSyncedAt:
+                    status === "synced"
+                        ? new Date()
+                        : null,
+                attendanceSyncError:
+                    status === "failed"
+                        ? String(errorMessage).slice(0, 1000)
+                        : "",
+                attendanceSyncStartedAt: null
+            }
+        }
+    );
+};
+
+const syncSessionAlerts = async (
+    courseClass,
+    studentIds
+) => {
+    const summaries = [];
+
+    for (const studentId of studentIds) {
+        const summary = await updateAttendanceAlert(
+            courseClass,
+            studentId
+        );
+
+        summaries.push(summary);
+    }
+
+    return summaries;
+};
+
+// =====================================================
+// 9. API DONG BO LAI CANH BAO
+// =====================================================
+
+const resyncAttendanceAlerts = async (
+    courseSessionId,
+    requester
+) => {
+    if (requester.role !== "admin") {
+        throw createError(
+            "Chi Admin duoc dong bo lai canh bao",
+            403
+        );
+    }
+
+    const session = await findOrThrow(
+        CourseSession,
+        courseSessionId,
+        "buoi hoc"
+    );
+
+    if (session.status !== "completed") {
+        throw createError(
+            "Chi dong bo buoi hoc da diem danh",
+            422
+        );
+    }
+
+    const courseClass = await findOrThrow(
+        CourseClass,
+        session.courseClass,
+        "lop hoc phan"
+    );
+
+    if (!courseClass.attendanceRequired) {
+        throw createError(
+            "Lop nay khong yeu cau diem danh",
+            422
+        );
+    }
+
+    const claimed = await claimSync(
+        session._id,
+        true
+    );
+
+    if (!claimed) {
+        throw createError(
+            "Buoi hoc dang dong bo",
+            409
+        );
+    }
+
+    try {
+        const enrollments = await CourseEnrollment.find({
+            courseClass: courseClass._id,
+            status: "enrolled"
+        })
+            .select("student")
+            .lean();
+
+        const studentIds = enrollments.map(
+            enrollment => String(enrollment.student)
+        );
+
+        if (!studentIds.length) {
+            throw createError(
+                "Lop khong co sinh vien dang ghi danh",
+                422
+            );
+        }
+
+        const recordCount =
+            await AttendanceRecord.countDocuments({
+                courseSession: session._id,
+                student: {
+                    $in: studentIds
+                }
+            });
+
+        if (recordCount !== studentIds.length) {
+            throw createError(
+                "Du lieu diem danh chua du. Can luu lai diem danh truoc khi dong bo",
+                422
+            );
+        }
+
+        const summaries = await syncSessionAlerts(
+            courseClass,
+            studentIds
+        );
+
+        await markSyncResult(
+            session._id,
+            "synced"
+        );
+
+        return {
+            sessionId: session._id,
+            attendanceSyncStatus: "synced",
+            summaries
+        };
+    } catch (error) {
+        await markSyncResult(
+            session._id,
+            "failed",
+            error.message
+        );
+
+        throw error;
+    }
+};
+
+// =====================================================
+// 10. LUU DIEM DANH
+// =====================================================
+
+const saveAttendanceRecords = async (
+    courseSessionId,
+    records,
+    requester
+) => {
+    const session = await findOrThrow(
+        CourseSession,
+        courseSessionId,
+        "buoi hoc"
+    );
+
+    const courseClass = await findOrThrow(
+        CourseClass,
+        session.courseClass,
+        "lop hoc phan"
+    );
+
+    ensureClassAccess(courseClass, requester);
+
+    if (
+        ["cancelled", "completed"].includes(
+            courseClass.status
+        )
+    ) {
+        throw createError(
+            "Khong the diem danh lop hoc phan da ket thuc hoac bi huy",
+            422
+        );
+    }
+
+    if (!courseClass.attendanceRequired) {
+        throw createError(
+            "Lop hoc phan nay khong ap dung diem danh",
+            422
+        );
+    }
+
+    if (
+        !Array.isArray(records) ||
+        records.length === 0
+    ) {
+        throw createError(
+            "Danh sach diem danh khong duoc de trong"
+        );
+    }
+
+    if (session.status === "cancelled") {
+        throw createError(
+            "Khong the diem danh buoi hoc da huy",
+            422
+        );
+    }
+
+    const studentIds = records.map(
+        record => String(record.student)
+    );
+
+    if (
+        new Set(studentIds).size !== studentIds.length
+    ) {
+        throw createError(
+            "Danh sach diem danh co sinh vien trung lap"
+        );
+    }
+
+    for (const record of records) {
+        validateObjectId(
+            record.student,
+            "Student ID"
+        );
+
+        if (
+            !CONFIG.ATTENDANCE_STATUSES.includes(
+                record.status
+            )
+        ) {
+            throw createError(
+                "Trang thai diem danh khong hop le"
+            );
+        }
+    }
+
+    const enrollments = await CourseEnrollment.find({
+        courseClass: courseClass._id,
+        status: "enrolled"
+    })
+        .select("student")
+        .lean();
+
+    const enrolledStudentIds = new Set(
+        enrollments.map(
+            enrollment => String(enrollment.student)
+        )
+    );
+
+    const includesOnlyEnrolledStudents =
+        studentIds.every(
+            studentId =>
+                enrolledStudentIds.has(studentId)
+        );
+
+    if (
+        !includesOnlyEnrolledStudents ||
+        studentIds.length !== enrolledStudentIds.size
+    ) {
+        throw createError(
+            "Diem danh phai bao gom dung tat ca sinh vien dang ghi danh",
+            422
+        );
+    }
+
+    // Khoa buoi hoc truoc khi ghi du lieu
+    const claimed = await claimSync(
+        session._id,
+        false
+    );
+
+    if (!claimed) {
+        throw createError(
+            "Buoi hoc dang duoc xu ly. Vui long thu lai sau",
+            409
+        );
+    }
+
+    try {
+        await AttendanceRecord.bulkWrite(
+            records.map(record => ({
+                updateOne: {
+                    filter: {
+                        courseSession: session._id,
+                        student: record.student
+                    },
+                    update: {
+                        $set: {
+                            status: record.status,
+                            note: record.note || "",
+                            recordedBy: requester.userId
+                        },
+                        $setOnInsert: {
+                            courseSession: session._id,
+                            student: record.student
+                        }
+                    },
+                    upsert: true
+                }
+            }))
+        );
+
+        await CourseSession.updateOne(
+            {
+                _id: session._id,
+                attendanceSyncStatus: "processing"
+            },
+            {
+                $set: {
+                    status: "completed"
+                }
+            }
+        );
+
+        const summaries = await syncSessionAlerts(
+            courseClass,
+            studentIds
+        );
+
+        await markSyncResult(
+            session._id,
+            "synced"
+        );
+
+        return summaries;
+    } catch (error) {
+        await markSyncResult(
+            session._id,
+            "failed",
+            error.message
+        );
+
+        throw error;
+    }
+};
+
+// =====================================================
+// 11. TONG HOP CHUYEN CAN CUA LOP
+// =====================================================
+
+const getCourseClassSummary = async (
+    courseClassId,
+    requester
+) => {
+    const courseClass = await findOrThrow(
+        CourseClass,
+        courseClassId,
+        "lop hoc phan"
+    );
+
+    ensureClassAccess(courseClass, requester);
+
+    const enrollments = await CourseEnrollment.find({
+        courseClass: courseClass._id,
+        status: "enrolled"
+    })
+        .populate(
+            "student",
+            "studentCode fullName"
+        )
+        .lean();
+
+    const students = [];
+
+    for (const enrollment of enrollments) {
+        if (!enrollment.student) continue;
+
+        const summary =
+            await getStudentAttendanceSummary(
+                courseClass,
+                enrollment.student._id
+            );
+
+        students.push({
+            student: enrollment.student,
+            ...summary
+        });
+    }
+
+    return {
+        courseClass,
+        students
+    };
+};
+
+// =====================================================
+// 12. SINH VIEN XEM CHUYEN CAN
+// =====================================================
+
+const getStudentAttendance = async (
+    studentId,
+    requester
+) => {
+    const student = await findOrThrow(
+        StudentProfile,
+        studentId,
+        "sinh vien"
+    );
+
+    if (
+        requester.role === "student" &&
+        String(student.user) !== String(requester.userId)
+    ) {
+        throw createError(
+            "Ban khong co quyen xem du lieu nay",
+            403
+        );
+    }
+
+    if (
+        !["student", "admin"].includes(
+            requester.role
+        )
+    ) {
+        throw createError(
+            "Ban khong co quyen xem du lieu nay",
+            403
+        );
+    }
+
+    const enrollments = await CourseEnrollment.find({
+        student: studentId,
+        status: "enrolled"
+    })
+        .populate({
+            path: "courseClass",
+            populate: [
+                {
+                    path: "subject",
+                    select: "subjectCode subjectName credits"
+                },
+                {
+                    path: "semester",
+                    select: "semesterCode semesterName"
+                }
+            ]
+        })
+        .lean();
+
+    const classes = [];
+
+    for (const enrollment of enrollments) {
+        const courseClass = enrollment.courseClass;
+
+        if (!courseClass) continue;
+
+        const summary =
+            await getStudentAttendanceSummary(
+                courseClass,
+                studentId
+            );
+
+        const sessions = await CourseSession.find({
+            courseClass: courseClass._id
+        })
+            .sort({ sessionNumber: 1 })
+            .lean();
+
+        const sessionIds = sessions.map(
+            session => session._id
+        );
+
+        const records = sessionIds.length
+            ? await AttendanceRecord.find({
+                courseSession: {
+                    $in: sessionIds
+                },
+                student: studentId
+            }).lean()
+            : [];
+
+        const recordBySessionId = new Map(
+            records.map(record => [
+                String(record.courseSession),
+                record
+            ])
+        );
+
+        const history = sessions.map(session => {
+            const record = recordBySessionId.get(
+                String(session._id)
+            );
+
+            return {
+                sessionId: session._id,
+                sessionNumber: session.sessionNumber,
+                sessionDate: session.sessionDate,
+                sessionStatus: session.status,
+                attendanceStatus:
+                    record?.status || "not_recorded",
+                note: record?.note || ""
+            };
+        });
+
+        classes.push({
+            courseClass,
+            ...summary,
+            history
+        });
+    }
+
+    return {
+        student: {
+            id: student._id,
+            studentCode: student.studentCode,
+            fullName: student.fullName
+        },
+        classes
+    };
+};
+
+// =====================================================
+// 13. KIEM TRA DIEU KIEN DU THI THEO CHUYEN CAN
+// =====================================================
+
+const getStudentExamEligibility = async (
+    studentId,
+    subjectId,
+    semesterId
+) => {
+    validateObjectId(studentId, "Student ID");
+    validateObjectId(subjectId, "Subject ID");
+    validateObjectId(semesterId, "Semester ID");
+
+    const courseClasses = await CourseClass.find({
+        subject: subjectId,
+        semester: semesterId,
+        attendanceRequired: true,
+        status: { $ne: "cancelled" }
+    }).lean();
+
+    if (courseClasses.length === 0) {
+        return {
+            eligible: true,
+            attendanceRequired: false,
+            classes: []
+        };
+    }
+
+    const courseClassIds = courseClasses.map(
+        courseClass => courseClass._id
+    );
+
+    const enrollments = await CourseEnrollment.find({
+        courseClass: { $in: courseClassIds },
+        student: studentId,
+        status: "enrolled"
+    }).lean();
+
+    const enrolledClassIds = new Set(
+        enrollments.map(enrollment => String(enrollment.courseClass))
+    );
+
+    const classes = [];
+
+    for (const courseClass of courseClasses) {
+        if (!enrolledClassIds.has(String(courseClass._id))) {
+            continue;
+        }
+
+        classes.push({
+            courseClass: {
+                id: courseClass._id,
+                classCode: courseClass.classCode,
+                name: courseClass.name
+            },
+            ...(await getStudentAttendanceSummary(
+                courseClass,
+                studentId
+            ))
+        });
+    }
+
+    const ineligibleClasses = classes.filter(
+        item => item.isExamIneligible
+    );
+
+    return {
+        eligible: ineligibleClasses.length === 0,
+        attendanceRequired: classes.length > 0,
+        classes,
+        ineligibleClasses
+    };
+};
+
+// =====================================================
+// 14. EXPORT
+// =====================================================
+
+module.exports = {
+    createCourseClass,
+    getCourseClasses,
+    enrollStudents,
+    enrollAdministrativeClassStudents,
+    createCourseSession,
+    saveAttendanceRecords,
+    resyncAttendanceAlerts,
+    getCourseClassSummary,
+    getStudentAttendance,
+    getStudentExamEligibility,
+    getStudentAttendanceSummary,
+    calculateAttendanceResult
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\classroom.controller.js ==========
+const classroomService = require("./classroom.service");
+
+const createClassroom = async (req, res, next) => {
+    try {
+        const classroom = await classroomService.createClassroom(
+            req.body
+        );
+
+        return res.status(201).json({
+            success: true,
+            message: "Tao phong hoc thanh cong",
+            data: classroom
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getClassrooms = async (req, res, next) => {
+    try {
+        const classrooms = await classroomService.getClassrooms(
+            req.query
+        );
+
+        return res.status(200).json({
+            success: true,
+            total: classrooms.length,
+            data: classrooms
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getClassroomById = async (req, res, next) => {
+    try {
+        const classroom = await classroomService.getClassroomById(
+            req.params.classroomId
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: classroom
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const updateClassroom = async (req, res, next) => {
+    try {
+        const classroom = await classroomService.updateClassroom(
+            req.params.classroomId,
+            req.body
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Cap nhat phong hoc thanh cong",
+            data: classroom
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const deactivateClassroom = async (req, res, next) => {
+    try {
+        const classroom =
+            await classroomService.deactivateClassroom(
+                req.params.classroomId
+            );
+
+        return res.status(200).json({
+            success: true,
+            message: "Da ngung su dung phong hoc",
+            data: classroom
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    createClassroom,
+    getClassrooms,
+    getClassroomById,
+    updateClassroom,
+    deactivateClassroom
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\classroom.routes.js ==========
+const express = require("express");
+
+const authenticate = require("../../middlewares/auth.middleware");
+const { authorize } = require("../../middlewares/role.middleware");
+
+const controller = require("./classroom.controller");
+
+const router = express.Router();
+
+router.use(authenticate);
+
+// Xem danh sach phong hoc
+router.get(
+    "/",
+    authorize("admin", "instructor", "student"),
+    controller.getClassrooms
+);
+
+// Xem chi tiet phong hoc
+router.get(
+    "/:classroomId",
+    authorize("admin", "instructor", "student"),
+    controller.getClassroomById
+);
+
+// Admin tao phong hoc
+router.post(
+    "/",
+    authorize("admin"),
+    controller.createClassroom
+);
+
+// Admin cap nhat phong hoc
+router.patch(
+    "/:classroomId",
+    authorize("admin"),
+    controller.updateClassroom
+);
+
+// Admin ngung su dung phong hoc
+router.patch(
+    "/:classroomId/deactivate",
+    authorize("admin"),
+    controller.deactivateClassroom
+);
+
+module.exports = router;
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\classroom.service.js ==========
+const mongoose = require("mongoose");
+
+const Classroom = require("./models/classroom.model");
+const CourseSession = require("./models/course-session.model");
+
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+const validateId = (id) => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError("ID phong hoc khong hop le");
+    }
+};
+
+const validateRoomData = (data, isUpdate = false) => {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw createError("Du lieu phong hoc khong hop le");
+    }
+
+    if (
+        data.roomCode !== undefined &&
+        (
+            typeof data.roomCode !== "string" ||
+            !data.roomCode.trim()
+        )
+    ) {
+        throw createError("Ma phong hoc khong hop le");
+    }
+
+    if (
+        data.building !== undefined &&
+        (
+            typeof data.building !== "string" ||
+            !data.building.trim()
+        )
+    ) {
+        throw createError("Toa nha khong hop le");
+    }
+
+    if (
+        !isUpdate &&
+        (!data.roomCode || !data.building)
+    ) {
+        throw createError("Ma phong va toa nha la bat buoc");
+    }
+
+    if (
+        data.capacity !== undefined &&
+        (
+            !Number.isInteger(data.capacity) ||
+            data.capacity < 1
+        )
+    ) {
+        throw createError("Suc chua phai la so nguyen duong");
+    }
+
+    if (!isUpdate && data.capacity === undefined) {
+        throw createError("Suc chua la bat buoc");
+    }
+
+    if (
+        data.status !== undefined &&
+        !["available", "maintenance", "inactive"].includes(
+            data.status
+        )
+    ) {
+        throw createError("Trang thai phong hoc khong hop le");
+    }
+
+    if (
+        data.note !== undefined &&
+        typeof data.note !== "string"
+    ) {
+        throw createError("Ghi chu phai la chuoi");
+    }
+};
+
+// =====================================================
+// TAO PHONG HOC
+// =====================================================
+
+const createClassroom = async (data) => {
+    validateRoomData(data);
+
+    try {
+        return await Classroom.create({
+            roomCode: data.roomCode.trim().toUpperCase(),
+            building: data.building.trim(),
+            capacity: data.capacity,
+            status: data.status || "available",
+            note: data.note || ""
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Ma phong hoc da ton tai",
+                409
+            );
+        }
+
+        throw error;
+    }
+};
+
+// =====================================================
+// XEM DANH SACH PHONG HOC
+// =====================================================
+
+const getClassrooms = async (filters = {}) => {
+    const query = {};
+
+    if (filters.status) {
+        if (
+            !["available", "maintenance", "inactive"].includes(
+                filters.status
+            )
+        ) {
+            throw createError("Trang thai loc khong hop le");
+        }
+
+        query.status = filters.status;
+    }
+
+    if (filters.building) {
+        query.building = filters.building;
+    }
+
+    return Classroom.find(query)
+        .sort({ building: 1, roomCode: 1 })
+        .lean();
+};
+
+// =====================================================
+// XEM CHI TIET PHONG HOC
+// =====================================================
+
+const getClassroomById = async (classroomId) => {
+    validateId(classroomId);
+
+    const classroom = await Classroom.findById(classroomId).lean();
+
+    if (!classroom) {
+        throw createError("Khong tim thay phong hoc", 404);
+    }
+
+    return classroom;
+};
+
+// =====================================================
+// CAP NHAT PHONG HOC
+// =====================================================
+
+const updateClassroom = async (classroomId, data) => {
+    validateId(classroomId);
+    validateRoomData(data, true);
+
+    const allowedFields = [
+        "roomCode",
+        "building",
+        "capacity",
+        "status",
+        "note"
+    ];
+
+    const updateData = {};
+
+    for (const field of allowedFields) {
+        if (data[field] !== undefined) {
+            updateData[field] = data[field];
+        }
+    }
+
+    if (Object.keys(updateData).length === 0) {
+        throw createError("Khong co du lieu can cap nhat");
+    }
+
+    if (updateData.roomCode) {
+        updateData.roomCode =
+            updateData.roomCode.trim().toUpperCase();
+    }
+
+    if (updateData.building) {
+        updateData.building = updateData.building.trim();
+    }
+
+    try {
+        const classroom = await Classroom.findByIdAndUpdate(
+            classroomId,
+            { $set: updateData },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!classroom) {
+            throw createError("Khong tim thay phong hoc", 404);
+        }
+
+        return classroom;
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Ma phong hoc da ton tai",
+                409
+            );
+        }
+
+        throw error;
+    }
+};
+
+// =====================================================
+// NGUNG SU DUNG PHONG HOC
+// =====================================================
+
+const deactivateClassroom = async (classroomId) => {
+    validateId(classroomId);
+
+    const classroom = await Classroom.findById(classroomId);
+
+    if (!classroom) {
+        throw createError("Khong tim thay phong hoc", 404);
+    }
+
+    if (classroom.status === "inactive") {
+        throw createError(
+            "Phong hoc da ngung su dung",
+            422
+        );
+    }
+
+    // Khong ngung su dung neu con buoi hoc
+    // chua hoan thanh duoc phan vao phong.
+    const futureSessions = await CourseSession.countDocuments({
+        classroom: classroomId,
+        status: "scheduled"
+    });
+
+    if (futureSessions > 0) {
+        throw createError(
+            "Phong hoc con buoi hoc chua hoan thanh. Hay chuyen phong truoc",
+            422
+        );
+    }
+
+    classroom.status = "inactive";
+
+    await classroom.save();
+
+    return classroom;
+};
+
+module.exports = {
+    createClassroom,
+    getClassrooms,
+    getClassroomById,
+    updateClassroom,
+    deactivateClassroom
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\models\attendance-record.model.js ==========
+const mongoose = require("mongoose");
+
+const attendanceRecordSchema = new mongoose.Schema(
+    {
+        courseSession: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "CourseSession",
+            required: true
+        },
+
+        student: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "StudentProfile",
+            required: true
+        },
+
+        status: {
+            type: String,
+            enum: ["present", "absent", "late", "excused"],
+            required: true
+        },
+
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        recordedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+attendanceRecordSchema.index(
+    { courseSession: 1, student: 1 },
+    { unique: true }
+);
+
+attendanceRecordSchema.index({ student: 1, status: 1 });
+
+module.exports = mongoose.model(
+    "AttendanceRecord",
+    attendanceRecordSchema
+);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\models\classroom.model.js ==========
+const mongoose = require("mongoose");
+
+const classroomSchema = new mongoose.Schema(
+    {
+        roomCode: {
+            type: String,
+            required: true,
+            unique: true,
+            uppercase: true,
+            trim: true
+        },
+
+        building: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        capacity: {
+            type: Number,
+            required: true,
+            min: 1,
+            validate: {
+                validator: Number.isInteger,
+                message: "Suc chua phai la so nguyen"
+            }
+        },
+
+        status: {
+            type: String,
+            enum: [
+                "available",
+                "maintenance",
+                "inactive"
+            ],
+            default: "available"
+        },
+
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+module.exports = mongoose.model(
+    "Classroom",
+    classroomSchema
+);
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\models\course-class.model.js ==========
+const mongoose = require("mongoose");
+
+const courseClassSchema = new mongoose.Schema(
+    {
+        classCode: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true,
+            uppercase: true
+        },
+
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        subject: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Subject",
+            required: true
+        },
+
+        semester: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Semester",
+            required: true
+        },
+// Lớp hành chính học học phần này
+        administrativeClass: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "AdministrativeClass",
+            default: null
+},
+        instructor: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        attendanceRequired: {
+            type: Boolean,
+            default: true
+        },
+
+        totalSessions: {
+            type: Number,
+            required: true,
+            min: 0,
+            validate: {
+                validator: Number.isInteger,
+                message: "Tong so buoi hoc phai la so nguyen"
+            }
+        },
+
+        maxAllowedAbsences: {
+            type: Number,
+            required: true,
+            min: 0,
+            validate: {
+                validator: Number.isInteger,
+                message: "So buoi nghi toi da phai la so nguyen"
+            }
+        },
+
+        status: {
+            type: String,
+            enum: ["planned", "ongoing", "completed", "cancelled"],
+            default: "planned"
+        },
+
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+courseClassSchema.index({ semester: 1, instructor: 1 });
+courseClassSchema.index({ subject: 1, semester: 1 });
+courseClassSchema.index({
+    administrativeClass: 1,
+    semester: 1
+});
+module.exports = mongoose.model("CourseClass", courseClassSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\models\course-enrollment.model.js ==========
+const mongoose = require("mongoose");
+
+const courseEnrollmentSchema = new mongoose.Schema(
+    {
+        courseClass: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "CourseClass",
+            required: true
+        },
+
+        student: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "StudentProfile",
+            required: true
+        },
+
+        status: {
+            type: String,
+            enum: ["enrolled", "dropped"],
+            default: "enrolled"
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+courseEnrollmentSchema.index(
+    { courseClass: 1, student: 1 },
+    { unique: true }
+);
+
+courseEnrollmentSchema.index({ student: 1, status: 1 });
+
+module.exports = mongoose.model(
+    "CourseEnrollment",
+    courseEnrollmentSchema
+);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\models\course-session.model.js ==========
+const mongoose = require("mongoose");
+
+const courseSessionSchema = new mongoose.Schema(
+    {
+        courseClass: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "CourseClass",
+            required: true
+        },
+classroom: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Classroom",
+    default: null
+},
+shift: {
+    type: Number,
+    enum: [1, 2, 3, 4],
+    default: null
+},
+       sessionNumber: {
+        type: Number,
+        required: true,
+        min: 1,
+        validate: {
+        validator: Number.isInteger,
+        message: "So thu tu buoi hoc phai la so nguyen"
+    }
+},
+
+        sessionDate: {
+            type: Date,
+            required: true
+        },
+
+        status: {
+            type: String,
+            enum: ["scheduled", "completed", "cancelled"],
+            default: "scheduled"
+        },
+
+        // Trang thai dong bo canh bao sau khi luu diem danh
+      
+        attendanceSyncStatus: {
+            type: String,
+            enum: [
+                "pending",
+                "processing",
+                "synced",
+                "failed",
+                "not_required"
+            ],
+            default: "not_required"
+        },
+
+        attendanceSyncStartedAt: {
+            type: Date,
+            default: null
+        },
+
+
+        attendanceSyncedAt: {
+            type: Date,
+            default: null
+        },
+
+        attendanceSyncError: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+courseSessionSchema.index(
+    { courseClass: 1, sessionNumber: 1 },
+    { unique: true }
+);
+courseSessionSchema.index({
+    attendanceSyncStatus: 1,
+    updatedAt: 1
+});
+module.exports = mongoose.model("CourseSession", courseSessionSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\schedule\course-schedule.controller.js ==========
+const scheduleService = require("./course-schedule.service");
+
+// =====================================================
+// 1. TAO LICH HOC
+// POST /api/course-schedules/classes/:courseClassId
+// =====================================================
+
+const createSchedule = async (req, res, next) => {
+    try {
+        const result = await scheduleService.createSchedule(
+            req.params.courseClassId,
+            req.body,
+            {
+                userId: req.user._id || req.user.id,
+                role: req.user.role
+            }
+        );
+
+        return res.status(201).json({
+            success: true,
+            message: "Tao lich hoc thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 2. LAY DANH SACH LICH HOC CUA LOP
+// GET /api/course-schedules/classes/:courseClassId
+// =====================================================
+
+const getSchedules = async (req, res, next) => {
+    try {
+        const result = await scheduleService.getSchedules(
+            req.params.courseClassId,
+            {
+                userId: req.user._id || req.user.id,
+                role: req.user.role
+            }
+        );
+
+        return res.status(200).json({
+            success: true,
+            total: result.length,
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 3. CAP NHAT LICH HOC
+// PATCH /api/course-schedules/sessions/:courseSessionId
+// =====================================================
+
+const updateSchedule = async (req, res, next) => {
+    try {
+        const result = await scheduleService.updateSchedule(
+            req.params.courseSessionId,
+            req.body,
+            {
+                userId: req.user._id || req.user.id,
+                role: req.user.role
+            }
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Cap nhat lich hoc thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 4. HUY BUOI HOC
+// PATCH /api/course-schedules/sessions/:courseSessionId/cancel
+// =====================================================
+
+const cancelSchedule = async (req, res, next) => {
+    try {
+        const result = await scheduleService.cancelSchedule(
+            req.params.courseSessionId,
+            {
+                userId: req.user._id || req.user.id,
+                role: req.user.role
+            }
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Huy buoi hoc thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    createSchedule,
+    getSchedules,
+    updateSchedule,
+    cancelSchedule
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\schedule\course-schedule.routes.js ==========
+const express = require("express");
+
+const router = express.Router();
+
+const controller = require("./course-schedule.controller");
+
+// Middleware xác thực và phân quyền.
+// Đường dẫn này giả định middleware nằm trong src/middlewares.
+const authenticate = require(
+    "../../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../../middlewares/role.middleware"
+);
+
+// =====================================================
+// TAT CA API DEU CAN DANG NHAP
+// =====================================================
+
+router.use(authenticate);
+
+// =====================================================
+// 1. TAO LICH HOC
+// Admin va giang vien phu trach
+// =====================================================
+
+router.post(
+    "/classes/:courseClassId",
+    authorize("admin", "instructor"),
+    controller.createSchedule
+);
+
+// =====================================================
+// 2. XEM LICH HOC CUA LOP
+// Admin va giang vien phu trach
+// =====================================================
+
+router.get(
+    "/classes/:courseClassId",
+    authorize("admin", "instructor"),
+    controller.getSchedules
+);
+
+// =====================================================
+// 3. CAP NHAT LICH HOC
+// Admin va giang vien phu trach
+// =====================================================
+
+router.patch(
+    "/sessions/:courseSessionId",
+    authorize("admin", "instructor"),
+    controller.updateSchedule
+);
+
+// =====================================================
+// 4. HUY BUOI HOC
+// Admin va giang vien phu trach
+// =====================================================
+
+router.patch(
+    "/sessions/:courseSessionId/cancel",
+    authorize("admin", "instructor"),
+    controller.cancelSchedule
+);
+
+module.exports = router;
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\schedule\course-schedule.service.js ==========
+const mongoose = require("mongoose");
+
+const CourseClass = require("../models/course-class.model");
+const CourseSession = require("../models/course-session.model");
+const CourseEnrollment = require("../models/course-enrollment.model");
+const Classroom = require("../models/classroom.model");
+
+const { getShiftTime } = require("./schedule.config");
+
+// =====================================================
+// 1. HAM HO TRO
+// =====================================================
+
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+const validateId = (id, name) => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError(`${name} khong hop le`);
+    }
+};
+
+const getCourseClass = async (courseClassId) => {
+    validateId(courseClassId, "CourseClass ID");
+
+    const courseClass = await CourseClass.findById(courseClassId);
+
+    if (!courseClass) {
+        throw createError("Khong tim thay lop hoc phan", 404);
+    }
+
+    return courseClass;
+};
+
+const ensureAccess = (courseClass, requester) => {
+    if (requester.role === "admin") return;
+
+    if (
+        requester.role !== "instructor" ||
+        !courseClass.instructor ||
+        String(courseClass.instructor) !== String(requester.userId)
+    ) {
+        throw createError(
+            "Ban khong co quyen quan ly lich hoc nay",
+            403
+        );
+    }
+};
+
+// Quy uoc ngay hoc la YYYY-MM-DD theo gio Viet Nam.
+// Luu 00:00 UTC de tranh sai ngay khi truy van.
+const parseSessionDate = (value) => {
+    if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+        throw createError(
+            "Ngay hoc phai theo dinh dang YYYY-MM-DD"
+        );
+    }
+
+    const date = new Date(`${value}T00:00:00.000Z`);
+
+    if (
+        Number.isNaN(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== value
+    ) {
+        throw createError("Ngay hoc khong hop le");
+    }
+
+    return date;
+};
+
+const getDayRange = (date) => {
+    const start = new Date(date);
+    start.setUTCHours(0, 0, 0, 0);
+
+    const end = new Date(start);
+    end.setUTCDate(end.getUTCDate() + 1);
+
+    return { start, end };
+};
+
+const hasTimeOverlap = (
+    startA,
+    endA,
+    startB,
+    endB
+) => {
+    return startA < endB && endA > startB;
+};
+
+const validateShift = (shift) => {
+    if (
+        !Number.isInteger(shift) ||
+        ![1, 2, 3, 4].includes(shift)
+    ) {
+        throw createError(
+            "Ca hoc phai la so nguyen tu 1 den 4"
+        );
+    }
+
+    return getShiftTime(shift);
+};
+
+// =====================================================
+// 2. KIEM TRA PHONG HOC
+// =====================================================
+
+const validateClassroom = async (
+    classroomId,
+    courseClassId
+) => {
+    if (!classroomId) {
+        return null;
+    }
+
+    validateId(classroomId, "Classroom ID");
+
+    const classroom = await Classroom.findById(classroomId);
+
+    if (!classroom) {
+        throw createError("Khong tim thay phong hoc", 404);
+    }
+
+    if (classroom.status !== "available") {
+        throw createError(
+            "Phong hoc khong san sang su dung",
+            422
+        );
+    }
+
+    const studentCount =
+        await CourseEnrollment.countDocuments({
+            courseClass: courseClassId,
+            status: "enrolled"
+        });
+
+    if (studentCount > classroom.capacity) {
+        throw createError(
+            `Phong chi co ${classroom.capacity} cho, lop co ${studentCount} sinh vien`,
+            422
+        );
+    }
+
+    return classroom;
+};
+
+// =====================================================
+// 3. KIEM TRA TRUNG LICH
+// =====================================================
+
+const checkScheduleConflict = async ({
+    courseClass,
+    classroomId,
+    sessionDate,
+    startTime,
+    endTime,
+    excludeSessionId = null
+}) => {
+    const { start, end } = getDayRange(sessionDate);
+
+    const filter = {
+        sessionDate: {
+            $gte: start,
+            $lt: end
+        },
+        status: { $ne: "cancelled" }
+    };
+
+    if (excludeSessionId) {
+        filter._id = { $ne: excludeSessionId };
+    }
+
+    const sessions = await CourseSession.find(filter)
+        .populate("courseClass", "instructor classCode")
+        .lean();
+
+    for (const session of sessions) {
+        // Du lieu cu chua co gio hoc can duoc
+        // bo sung truoc khi kiem tra xung dot.
+        if (!session.startTime || !session.endTime) {
+            throw createError(
+                "Ton tai buoi hoc cu chua co gio hoc. Can cap nhat du lieu truoc khi xep lich",
+                409
+            );
+        }
+
+        const overlap = hasTimeOverlap(
+            startTime,
+            endTime,
+            session.startTime,
+            session.endTime
+        );
+
+        if (!overlap) continue;
+
+        // Trung phong
+        if (
+            classroomId &&
+            session.classroom &&
+            String(session.classroom) === String(classroomId)
+        ) {
+            throw createError(
+                "Phong hoc da co lop su dung trong khung gio nay",
+                409
+            );
+        }
+
+        // Trung lich cung lop
+        if (
+            String(session.courseClass?._id) ===
+            String(courseClass._id)
+        ) {
+            throw createError(
+                "Lop hoc phan da co buoi hoc trong khung gio nay",
+                409
+            );
+        }
+
+        // Trung lich giang vien
+        if (
+            courseClass.instructor &&
+            session.courseClass?.instructor &&
+            String(session.courseClass.instructor) ===
+                String(courseClass.instructor)
+        ) {
+            throw createError(
+                "Giang vien da co lich day trong khung gio nay",
+                409
+            );
+        }
+    }
+};
+
+// =====================================================
+// 4. TAO LICH HOC
+// =====================================================
+
+const createSchedule = async (
+    courseClassId,
+    data,
+    requester
+) => {
+    const courseClass = await getCourseClass(courseClassId);
+
+    ensureAccess(courseClass, requester);
+
+    if (
+        ["completed", "cancelled"].includes(
+            courseClass.status
+        )
+    ) {
+        throw createError(
+            "Khong the tao lich cho lop da ket thuc hoac bi huy",
+            422
+        );
+    }
+
+    if (!data || typeof data !== "object") {
+        throw createError("Du lieu lich hoc khong hop le");
+    }
+
+    const sessionNumber = Number(data.sessionNumber);
+
+    if (
+        !Number.isInteger(sessionNumber) ||
+        sessionNumber < 1 ||
+        sessionNumber > courseClass.totalSessions
+    ) {
+        throw createError(
+            "So thu tu buoi hoc khong hop le",
+            422
+        );
+    }
+
+    const shift = Number(data.shift);
+    const shiftConfig = validateShift(shift);
+
+    const sessionDate = parseSessionDate(
+        data.sessionDate
+    );
+
+    const classroom = await validateClassroom(
+        data.classroom,
+        courseClassId
+    );
+
+    await checkScheduleConflict({
+        courseClass,
+        classroomId: classroom?._id,
+        sessionDate,
+        startTime: shiftConfig.startTime,
+        endTime: shiftConfig.endTime
+    });
+
+    try {
+        return await CourseSession.create({
+            courseClass: courseClassId,
+            classroom: classroom?._id || null,
+            sessionNumber,
+            sessionDate,
+            shift,
+            startTime: shiftConfig.startTime,
+            endTime: shiftConfig.endTime,
+            note: data.note || "",
+            status: "scheduled",
+            attendanceSyncStatus: "not_required"
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Buoi hoc nay da ton tai",
+                409
+            );
+        }
+
+        throw error;
+    }
+};
+
+// =====================================================
+// 5. XEM LICH HOC CUA LOP
+// =====================================================
+
+const getSchedules = async (
+    courseClassId,
+    requester
+) => {
+    const courseClass = await getCourseClass(courseClassId);
+
+    ensureAccess(courseClass, requester);
+
+    return CourseSession.find({
+        courseClass: courseClassId
+    })
+        .populate(
+            "classroom",
+            "roomCode building capacity status"
+        )
+        .sort({
+            sessionDate: 1,
+            startTime: 1
+        })
+        .lean();
+};
+
+// =====================================================
+// 6. CAP NHAT LICH HOC
+// =====================================================
+
+const updateSchedule = async (
+    courseSessionId,
+    data,
+    requester
+) => {
+    validateId(courseSessionId, "CourseSession ID");
+
+    const session = await CourseSession.findById(
+        courseSessionId
+    );
+
+    if (!session) {
+        throw createError("Khong tim thay buoi hoc", 404);
+    }
+
+    const courseClass = await getCourseClass(
+        session.courseClass
+    );
+
+    ensureAccess(courseClass, requester);
+
+    if (
+        ["completed", "cancelled"].includes(
+            courseClass.status
+        )
+    ) {
+        throw createError(
+            "Lop hoc phan da ket thuc hoac bi huy",
+            422
+        );
+    }
+
+    if (session.status !== "scheduled") {
+        throw createError(
+            "Chi duoc sua buoi hoc chua diem danh",
+            422
+        );
+    }
+
+    if (!data || typeof data !== "object") {
+        throw createError("Du lieu cap nhat khong hop le");
+    }
+
+    const newDate = data.sessionDate !== undefined
+        ? parseSessionDate(data.sessionDate)
+        : session.sessionDate;
+
+    const newShift = data.shift !== undefined
+        ? Number(data.shift)
+        : session.shift;
+
+    const shiftConfig = validateShift(newShift);
+
+    const newClassroomId =
+        data.classroom !== undefined
+            ? data.classroom
+            : session.classroom;
+
+    const classroom = await validateClassroom(
+        newClassroomId,
+        courseClass._id
+    );
+
+    await checkScheduleConflict({
+        courseClass,
+        classroomId: classroom?._id,
+        sessionDate: newDate,
+        startTime: shiftConfig.startTime,
+        endTime: shiftConfig.endTime,
+        excludeSessionId: session._id
+    });
+
+    session.sessionDate = newDate;
+    session.shift = newShift;
+    session.startTime = shiftConfig.startTime;
+    session.endTime = shiftConfig.endTime;
+    session.classroom = classroom?._id || null;
+
+    if (data.note !== undefined) {
+        if (typeof data.note !== "string") {
+            throw createError("Ghi chu khong hop le");
+        }
+
+        session.note = data.note;
+    }
+
+    await session.save();
+
+    return session;
+};
+
+// =====================================================
+// 7. HUY BUOI HOC
+// =====================================================
+
+const cancelSchedule = async (
+    courseSessionId,
+    requester
+) => {
+    validateId(courseSessionId, "CourseSession ID");
+
+    const session = await CourseSession.findById(
+        courseSessionId
+    );
+
+    if (!session) {
+        throw createError("Khong tim thay buoi hoc", 404);
+    }
+
+    const courseClass = await getCourseClass(
+        session.courseClass
+    );
+
+    ensureAccess(courseClass, requester);
+
+    if (
+        ["completed", "cancelled"].includes(
+            courseClass.status
+        )
+    ) {
+        throw createError(
+            "Khong the huy buoi hoc cua lop da ket thuc",
+            422
+        );
+    }
+
+    if (session.status !== "scheduled") {
+        throw createError(
+            "Chi duoc huy buoi hoc chua diem danh",
+            422
+        );
+    }
+
+    session.status = "cancelled";
+
+    await session.save();
+
+    return session;
+};
+
+module.exports = {
+    createSchedule,
+    getSchedules,
+    updateSchedule,
+    cancelSchedule
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\schedule\schedule.config.js ==========
+const SHIFT_CONFIG = {
+    1: {
+        name: "Ca 1",
+        startTime: "07:00",
+        endTime: "10:30"
+    },
+
+    2: {
+        name: "Ca 2",
+        startTime: "10:00",
+        endTime: "13:30"
+    },
+
+    3: {
+        name: "Ca 3",
+        startTime: "13:00",
+        endTime: "16:30"
+    },
+
+    4: {
+        name: "Ca 4",
+        startTime: "15:45",
+        endTime: "19:15"
+    }
+};
+
+const getShiftTime = (shift) => {
+    const config = SHIFT_CONFIG[shift];
+
+    if (!config) {
+        const error = new Error(
+            "Ca hoc khong hop le. Chi chap nhan ca 1, 2, 3, 4"
+        );
+
+        error.statusCode = 400;
+        throw error;
+    }
+
+    return config;
+};
+
+module.exports = {
+    SHIFT_CONFIG,
+    getShiftTime
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\system\models\audit-log.model.js ==========
+const mongoose = require("mongoose");
+
+const auditLogSchema = new mongoose.Schema(
+    {
+        // Nguoi thuc hien. Co the null voi tac vu he thong.
+        actor: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        actorRole: {
+            type: String,
+            enum: ["admin", "advisor", "instructor", "student", "system"],
+            default: "system"
+        },
+
+        // Vi du: academic_record:create, attendance:update
+        action: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        resource: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        resourceId: {
+            type: mongoose.Schema.Types.ObjectId,
+            default: null
+        },
+
+        targetStudent: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "StudentProfile",
+            default: null
+        },
+
+        outcome: {
+            type: String,
+            enum: ["success", "failure"],
+            default: "success"
+        },
+
+        metadata: {
+            type: mongoose.Schema.Types.Mixed,
+            default: {}
+        },
+
+        ipAddress: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        userAgent: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+auditLogSchema.index({ actor: 1, createdAt: -1 });
+auditLogSchema.index({ resource: 1, resourceId: 1, createdAt: -1 });
+auditLogSchema.index({ targetStudent: 1, createdAt: -1 });
+
+module.exports = mongoose.model("AuditLog", auditLogSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\system\models\permission.model.js ==========
+const mongoose = require("mongoose");
+
+const permissionSchema = new mongoose.Schema(
+    {
+        // Ma quyen duy nhat, vi du: academic:write
+        code: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true,
+            lowercase: true
+        },
+
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        description: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        module: {
+            type: String,
+            required: true,
+            trim: true,
+            lowercase: true
+        },
+
+        action: {
+            type: String,
+            required: true,
+            trim: true,
+            lowercase: true
+        },
+
+        status: {
+            type: String,
+            enum: ["active", "inactive"],
+            default: "active"
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+permissionSchema.index({ module: 1, action: 1 }, { unique: true });
+
+module.exports = mongoose.model("Permission", permissionSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\system\models\role.model.js ==========
+const mongoose = require("mongoose");
+
+const roleSchema = new mongoose.Schema(
+    {
+        // Giu trung voi User.role de khong can migrate tai khoan hien tai.
+        code: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true,
+            lowercase: true,
+            enum: ["admin", "advisor", "instructor", "student"]
+        },
+
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        description: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        permissions: [
+            {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "Permission"
+            }
+        ],
+
+        status: {
+            type: String,
+            enum: ["active", "inactive"],
+            default: "active"
+        },
+
+        isSystemRole: {
+            type: Boolean,
+            default: true
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+module.exports = mongoose.model("Role", roleSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\users\user.model.js ==========
+
+const mongoose = require("mongoose");
+const bcrypt = require("bcryptjs");
+
+const userSchema = new mongoose.Schema(
+    {
+        // Email đăng nhập
+        email: {
+            type: String,
+            required: true,
+            unique: true,
+            lowercase: true,
+            trim: true
+        },
+
+        // Mật khẩu đã mã hóa
+        password: {
+            type: String,
+            required: true,
+            select: false
+        },
+
+        // Vai trò tài khoản
+        role: {
+            type: String,
+            enum: [
+                "student",
+                "admin",
+                "advisor",
+                "instructor"
+            ],
+            default: "student",
+            required: true
+        },
+
+        // Khoa công tác của cố vấn học tập
+        // Được Admin phân công
+        faculty: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Faculty",
+            default: null
+        },
+
+        // Trạng thái tài khoản
+        status: {
+            type: String,
+            enum: [
+                "active",
+                "inactive",
+                "locked"
+            ],
+            default: "active"
+        },
+
+        // Trạng thái xác minh email
+        isVerified: {
+            type: Boolean,
+            default: false
+        },
+
+        // Lần đăng nhập gần nhất
+        lastLogin: {
+            type: Date,
+            default: null
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+// =====================================================
+// 1. MÃ HÓA MẬT KHẨU TRƯỚC KHI LƯU
+// =====================================================
+
+userSchema.pre("save", async function () {
+    if (!this.isModified("password")) {
+        return;
+    }
+
+    const salt = await bcrypt.genSalt(12);
+
+    this.password = await bcrypt.hash(
+        this.password,
+        salt
+    );
+});
+
+// =====================================================
+// 2. KIỂM TRA MẬT KHẨU
+// =====================================================
+
+userSchema.methods.comparePassword = async function (
+    candidatePassword
+) {
+    return bcrypt.compare(
+        candidatePassword,
+        this.password
+    );
+};
+
+// =====================================================
+// 3. INDEX
+// =====================================================
+
+// Tìm kiếm cố vấn theo khoa và trạng thái hoạt động
+userSchema.index({
+    role: 1,
+    faculty: 1,
+    status: 1
+});
+
+// =====================================================
+// 4. EXPORT MODEL
+// =====================================================
+
+const User = mongoose.model("User", userSchema);
+
+module.exports = User;
+

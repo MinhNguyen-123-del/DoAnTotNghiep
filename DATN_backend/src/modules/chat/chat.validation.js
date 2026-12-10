@@ -96,10 +96,8 @@ const validateSendMessage = (data) => {
         data.conversationId
     );
 
-    return {
-        question,
-        conversationId
-    };
+    const documentId = validateConversationId(data.documentId);
+    return { question, conversationId, documentId };
 };
 
 // =====================================================

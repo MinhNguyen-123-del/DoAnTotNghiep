@@ -38,6 +38,11 @@ const semesterSchema = new mongoose.Schema(
             required: true
         },
 
+        isDeleted: { type: Boolean, default: false },
+        deletedAt: { type: Date, default: null },
+        deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+        operationLock: { type: String, default: null, select: false },
+
         // Trạng thái học kỳ
         status: {
             type: String,

@@ -1,9 +1,17 @@
-
 const express = require("express");
 
 const router = express.Router();
 
 const chatController = require("./chat.controller");
+const { uploadChatAttachment } = require("../../middlewares/upload.middleware");
+
+const authenticate = require(
+    "../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../middlewares/role.middleware"
+);
 
 const {
     validateChatRequest,
@@ -12,37 +20,33 @@ const {
 } = require("./chat.validation");
 
 // =====================================================
-// BẢO VỆ ROUTE
+// 1. XÁC THỰC VÀ PHÂN QUYỀN
 // =====================================================
 
-// Middleware xác thực JWT của dự án phải chạy trước router này.
-// Middleware dưới đây chỉ kiểm tra req.user đã được xác thực.
-const requireAuthenticatedUser = (req, res, next) => {
-    if (!req.user) {
-        return res.status(401).json({
-            success: false,
-            message: "Vui lòng đăng nhập để sử dụng chức năng này"
-        });
-    }
+// Yêu cầu đăng nhập và có vai trò sinh viên
 
-    next();
-};
-
-router.use(requireAuthenticatedUser);
+router.use(
+    authenticate,
+    authorize("student")
+);
 
 // =====================================================
-// 1. GỬI TIN NHẮN
+// 2. GỬI TIN NHẮN
 // POST /api/chat
 // =====================================================
 
 router.post(
     "/",
+    (req, res, next) => {
+        if (!req.is("multipart/form-data")) return next();
+        uploadChatAttachment(req, res, error => error ? res.status(400).json({ success: false, message: error.code === "LIMIT_FILE_SIZE" ? "Tệp không được vượt quá 10 MB." : error.message }) : next());
+    },
     validateChatRequest,
     chatController.sendMessage
 );
 
 // =====================================================
-// 2. LẤY DANH SÁCH HỘI THOẠI
+// 3. LẤY DANH SÁCH HỘI THOẠI
 // GET /api/chat
 // =====================================================
 
@@ -53,7 +57,7 @@ router.get(
 );
 
 // =====================================================
-// 3. LẤY CHI TIẾT HỘI THOẠI
+// 4. LẤY CHI TIẾT HỘI THOẠI
 // GET /api/chat/:conversationId
 // =====================================================
 
@@ -65,7 +69,7 @@ router.get(
 );
 
 // =====================================================
-// 4. CẬP NHẬT TRẠNG THÁI HỘI THOẠI
+// 5. CẬP NHẬT TRẠNG THÁI HỘI THOẠI
 // PATCH /api/chat/:conversationId/status
 // =====================================================
 
@@ -76,7 +80,7 @@ router.patch(
 );
 
 // =====================================================
-// 5. XÓA HỘI THOẠI
+// 6. XÓA HỘI THOẠI
 // DELETE /api/chat/:conversationId
 // =====================================================
 
@@ -85,5 +89,9 @@ router.delete(
     validateConversationParam,
     chatController.deleteConversation
 );
+
+// =====================================================
+// 7. EXPORT ROUTER
+// =====================================================
 
 module.exports = router;

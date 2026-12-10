@@ -1,0 +1,5 @@
+.students-admin .student-search>div{display:flex;align-items:stretch}
+.students-admin .student-search input{min-width:0;flex:1}
+.students-admin .student-search button{white-space:nowrap;flex:none}
+.students-admin .students-cohorts{overflow-x:auto;flex-wrap:nowrap;max-width:100%;padding-bottom:.25rem}
+.students-admin .students-cohorts button{white-space:nowrap;flex:none}

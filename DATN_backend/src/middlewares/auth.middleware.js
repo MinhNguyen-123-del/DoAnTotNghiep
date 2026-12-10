@@ -1,7 +1,10 @@
 const jwt = require("jsonwebtoken");
 const ENV = require("../config/environment");
+const User = require("../modules/users/user.model");
+const mongoose = require("mongoose");
 
-const authenticate = (req, res, next) => {
+const authenticate = async (req, res, next) => {
+    let decoded;
     try {
         const authorization = req.headers.authorization;
 
@@ -17,25 +20,18 @@ const authenticate = (req, res, next) => {
 
         const token = authorization.split(" ")[1];
 
-        const decoded = jwt.verify(
+        decoded = jwt.verify(
             token,
             ENV.JWT_ACCESS_SECRET,
             { algorithms: ["HS256"] }
         );
 
-        if (!decoded.userId || !decoded.role) {
+        if (!decoded.userId || !decoded.role || !mongoose.isValidObjectId(decoded.userId)) {
             return res.status(401).json({
                 success: false,
                 message: "Token thiếu thông tin xác thực"
             });
         }
-
-        req.user = {
-            userId: decoded.userId,
-            role: decoded.role
-        };
-
-        next();
 
     } catch (error) {
         return res.status(401).json({
@@ -43,6 +39,17 @@ const authenticate = (req, res, next) => {
             message: "Token không hợp lệ hoặc đã hết hạn"
         });
     }
+
+    try {
+        const user = await User.findById(decoded.userId).select("role status +authVersion").lean();
+        // Token cũ không có authVersion chỉ hợp lệ nếu tài khoản chưa bị thu hồi.
+        const tokenVersion = decoded.authVersion ?? 0;
+        if (!user || user.status !== "active" || user.role !== decoded.role || !Number.isInteger(tokenVersion) || tokenVersion !== (user.authVersion ?? 0)) {
+            return res.status(401).json({ success: false, message: "Phiên đăng nhập không còn hợp lệ" });
+        }
+        req.user = { userId: String(user._id), role: user.role };
+        return next();
+    } catch (error) { return next(error); }
 };
 
 module.exports = authenticate;

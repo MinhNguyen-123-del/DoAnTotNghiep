@@ -7,6 +7,7 @@ const scheduleService = require(
 );
 const Subject = require("../academic/models/subject.model");
 const Semester = require("../academic/models/semester.model");
+const { withSemesterLock } = require("../academic/semester-lifecycle.service");
 const StudentProfile = require("../students/student-profile.model");
 const User = require("../users/user.model");
 const AcademicAlert = require("../analytics/academic-alert.model");
@@ -17,7 +18,9 @@ const CourseSession = require("./models/course-session.model");
 const AttendanceRecord = require("./models/attendance-record.model");
 
 const CONFIG = require("./attendance.config");
-
+const courseAccessService = require(
+    "./course-access.service"
+);
 // =====================================================
 // 1. HAM HO TRO
 // =====================================================
@@ -46,19 +49,14 @@ const findOrThrow = async (Model, id, name) => {
     return document;
 };
 
-const ensureClassAccess = (courseClass, requester) => {
-    if (requester.role === "admin") return;
-
-    if (
-        requester.role !== "instructor" ||
-        !courseClass.instructor ||
-        String(courseClass.instructor) !== String(requester.userId)
-    ) {
-        throw createError(
-            "Ban khong co quyen quan ly lop hoc phan nay",
-            403
-        );
-    }
+const ensureClassAccess = async (
+    courseClass,
+    requester
+) => {
+    return courseAccessService.ensureCourseClassAccess(
+        courseClass,
+        requester
+    );
 };
 const getValidAdministrativeClass = async (classId) => {
     const administrativeClass = await findOrThrow(
@@ -144,12 +142,13 @@ const calculateAttendanceResult = (courseClass, records) => {
 // 3. QUAN LY LOP HOC PHAN
 // =====================================================
 
-const createCourseClass = async (data) => {
+const createCourseClassUnlocked = async (data) => {
     const subject = await findOrThrow(
         Subject,
         data.subject,
         "mon hoc"
     );
+    if (subject.status !== "active") throw createError("Không thể tạo lớp học phần cho môn đã ngừng hoạt động", 409);
 
     await findOrThrow(
         Semester,
@@ -220,6 +219,7 @@ const createCourseClass = async (data) => {
     try {
         return await CourseClass.create({
             ...data,
+            gradingComponents: CourseClass.getDefaultGradingComponents(),
             attendanceRequired,
             totalSessions,
             maxAllowedAbsences
@@ -236,15 +236,18 @@ const createCourseClass = async (data) => {
     }
 };
 
+const createCourseClass = async data => withSemesterLock(data.semester, () => createCourseClassUnlocked(data));
+
 const getCourseClasses = async (requester) => {
-    const filter = requester.role === "instructor"
-        ? { instructor: requester.userId }
-        : {};
+    const filter = await courseAccessService.getCourseClassFilter(
+        requester
+    );
 
     return CourseClass.find(filter)
         .populate("subject", "subjectCode subjectName credits")
         .populate("semester", "semesterCode semesterName academicYear")
         .populate("instructor", "email role")
+        .populate({ path: "administrativeClass", select: "classCode className cohort major", populate: { path: "major", select: "name majorCode faculty", populate: { path: "faculty", select: "name facultyCode" } } })
         .sort({ createdAt: -1 })
         .lean();
 };
@@ -254,11 +257,19 @@ const getCourseClasses = async (requester) => {
 // =====================================================
 
 const enrollStudents = async (courseClassId, studentIds) => {
-    await findOrThrow(
+    const courseClass = await findOrThrow(
         CourseClass,
         courseClassId,
         "lop hoc phan"
     );
+
+    const classFaculty = await courseAccessService.getCourseClassFaculty(
+        courseClass
+    );
+
+    if (!classFaculty || classFaculty.status !== "active") {
+        throw createError("Lop hoc phan chua co khoa hop le", 422);
+    }
 
     if (
         !Array.isArray(studentIds) ||
@@ -272,13 +283,32 @@ const enrollStudents = async (courseClassId, studentIds) => {
     const uniqueStudentIds = [
         ...new Set(studentIds.map(String))
     ];
+    const cohortSemester = courseClass.cohortSemester ? await require("../academic/cohort-semester.model").findOne({_id:courseClass.cohortSemester,isDeleted:false}).populate("curriculumVersion").lean() : null;
+    if (courseClass.cohortSemester && !cohortSemester) throw createError("Học kỳ của khóa không còn hoạt động", 409);
 
     for (const studentId of uniqueStudentIds) {
-        await findOrThrow(
+        const student = await findOrThrow(
             StudentProfile,
             studentId,
             "sinh vien"
         );
+
+        if (!student.administrativeClass) {
+            throw createError("Sinh vien chua duoc gan lop hanh chinh", 422);
+        }
+        if (cohortSemester && (String(student.administrativeClass)!==String(courseClass.administrativeClass) || String(student.curriculumVersion)!==String(cohortSemester.curriculumVersion?._id) || student.academicStatus!=="studying")) throw createError("Sinh viên không thuộc lớp, phiên bản hoặc trạng thái học tập phù hợp", 422);
+
+        const studentFaculty = await courseAccessService.getCourseClassFaculty({
+            administrativeClass: student.administrativeClass
+        });
+
+        if (!studentFaculty || studentFaculty.status !== "active") {
+            throw createError("Khong xac dinh duoc khoa hop le cua sinh vien", 422);
+        }
+
+        if (String(studentFaculty._id) !== String(classFaculty._id)) {
+            throw createError("Khong the ghi danh sinh vien khac khoa", 422);
+        }
     }
 
     await CourseEnrollment.bulkWrite(
@@ -396,7 +426,7 @@ const createCourseSession = async (
         "lop hoc phan"
     );
 
-    ensureClassAccess(courseClass, requester);
+    await ensureClassAccess(courseClass, requester);
 
     if (
         ["cancelled", "completed"].includes(courseClass.status)
@@ -708,6 +738,7 @@ const syncSessionAlerts = async (
     return summaries;
 };
 
+
 // =====================================================
 // 9. API DONG BO LAI CANH BAO
 // =====================================================
@@ -800,6 +831,24 @@ const resyncAttendanceAlerts = async (
             studentIds
         );
 
+        // Khoi phuc trang thai lop neu lan luu truoc
+        // da diem danh nhung chua cap nhat trang thai.
+
+        await CourseClass.updateOne(
+            {
+                _id: courseClass._id,
+                status: "planned"
+            },
+            {
+                $set: {
+                    status: "ongoing"
+                }
+            },
+            {
+                runValidators: true
+            }
+        );
+
         await markSyncResult(
             session._id,
             "synced"
@@ -810,7 +859,9 @@ const resyncAttendanceAlerts = async (
             attendanceSyncStatus: "synced",
             summaries
         };
+
     } catch (error) {
+
         await markSyncResult(
             session._id,
             "failed",
@@ -830,6 +881,11 @@ const saveAttendanceRecords = async (
     records,
     requester
 ) => {
+
+    // =================================================
+    // 10.1. KIEM TRA BUOI HOC VA LOP HOC PHAN
+    // =================================================
+
     const session = await findOrThrow(
         CourseSession,
         courseSessionId,
@@ -842,7 +898,10 @@ const saveAttendanceRecords = async (
         "lop hoc phan"
     );
 
-    ensureClassAccess(courseClass, requester);
+    await ensureClassAccess(
+        courseClass,
+        requester
+    );
 
     if (
         ["cancelled", "completed"].includes(
@@ -878,6 +937,10 @@ const saveAttendanceRecords = async (
         );
     }
 
+    // =================================================
+    // 10.2. KIEM TRA DU LIEU DIEM DANH
+    // =================================================
+
     const studentIds = records.map(
         record => String(record.student)
     );
@@ -891,6 +954,7 @@ const saveAttendanceRecords = async (
     }
 
     for (const record of records) {
+
         validateObjectId(
             record.student,
             "Student ID"
@@ -906,6 +970,10 @@ const saveAttendanceRecords = async (
             );
         }
     }
+
+    // =================================================
+    // 10.3. KIEM TRA SINH VIEN DA GHI DANH
+    // =================================================
 
     const enrollments = await CourseEnrollment.find({
         courseClass: courseClass._id,
@@ -936,7 +1004,10 @@ const saveAttendanceRecords = async (
         );
     }
 
-    // Khoa buoi hoc truoc khi ghi du lieu
+    // =================================================
+    // 10.4. KHOA BUOI HOC TRUOC KHI LUU
+    // =================================================
+
     const claimed = await claimSync(
         session._id,
         false
@@ -950,28 +1021,44 @@ const saveAttendanceRecords = async (
     }
 
     try {
+
+        // =============================================
+        // 10.5. LUU DU LIEU DIEM DANH
+        // =============================================
+
         await AttendanceRecord.bulkWrite(
+
             records.map(record => ({
+
                 updateOne: {
+
                     filter: {
                         courseSession: session._id,
                         student: record.student
                     },
+
                     update: {
+
                         $set: {
                             status: record.status,
                             note: record.note || "",
                             recordedBy: requester.userId
                         },
+
                         $setOnInsert: {
                             courseSession: session._id,
                             student: record.student
                         }
                     },
+
                     upsert: true
                 }
             }))
         );
+
+        // =============================================
+        // 10.6. CAP NHAT TRANG THAI BUOI HOC
+        // =============================================
 
         await CourseSession.updateOne(
             {
@@ -985,10 +1072,41 @@ const saveAttendanceRecords = async (
             }
         );
 
+        // =============================================
+        // 10.7. DONG BO CANH BAO CHUYEN CAN
+        // =============================================
+
         const summaries = await syncSessionAlerts(
             courseClass,
             studentIds
         );
+
+        // =============================================
+        // 10.8. TU DONG BAT DAU LOP HOC PHAN
+        // =============================================
+
+        // Sau khi luu diem danh thanh cong,
+        // chuyen lop tu planned sang ongoing.
+        // Khong thay doi lop da ongoing.
+
+        await CourseClass.updateOne(
+            {
+                _id: courseClass._id,
+                status: "planned"
+            },
+            {
+                $set: {
+                    status: "ongoing"
+                }
+            },
+            {
+                runValidators: true
+            }
+        );
+
+        // =============================================
+        // 10.9. DANH DAU DONG BO THANH CONG
+        // =============================================
 
         await markSyncResult(
             session._id,
@@ -996,7 +1114,9 @@ const saveAttendanceRecords = async (
         );
 
         return summaries;
+
     } catch (error) {
+
         await markSyncResult(
             session._id,
             "failed",
@@ -1021,7 +1141,7 @@ const getCourseClassSummary = async (
         "lop hoc phan"
     );
 
-    ensureClassAccess(courseClass, requester);
+    await ensureClassAccess(courseClass, requester);
 
     const enrollments = await CourseEnrollment.find({
         courseClass: courseClass._id,
@@ -1261,6 +1381,7 @@ const getStudentExamEligibility = async (
 // =====================================================
 
 module.exports = {
+    createCourseClassUnlocked,
     createCourseClass,
     getCourseClasses,
     enrollStudents,

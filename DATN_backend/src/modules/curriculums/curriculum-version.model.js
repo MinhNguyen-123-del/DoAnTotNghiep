@@ -8,6 +8,7 @@ const curriculumVersionSchema = new mongoose.Schema({
     effectiveFrom: { type: Date, default: null },
     totalCreditsRequired: { type: Number, required: true, min: 0 },
     status: { type: String, enum: ["draft", "active", "retired", "archived"], default: "draft" },
+    operationLock: { type: String, default: null, select: false },
     note: { type: String, trim: true, default: "" }
 }, { timestamps: true, versionKey: false });
 

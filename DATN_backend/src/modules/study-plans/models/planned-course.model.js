@@ -1,76 +1,126 @@
 
 const mongoose = require("mongoose");
 
-// =====================================================
-// SCHEMA MÔN HỌC DỰ KIẾN
-// =====================================================
-
 const plannedCourseSchema = new mongoose.Schema(
     {
-        // Kế hoạch học tập chứa môn học dự kiến
         studyPlan: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "StudyPlan",
-            required: [true, "Kế hoạch học tập không được để trống"]
+            required: true
         },
 
-        // Môn học sinh viên muốn đăng ký
         subject: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Subject",
-            required: [true, "Môn học không được để trống"]
+            required: true
         },
 
-        // Số tín chỉ tại thời điểm thêm vào kế hoạch
-        // Backend tự động lấy từ Subject hoặc CurriculumSubject
         creditsSnapshot: {
             type: Number,
-            required: [true, "Số tín chỉ không được để trống"],
-            min: [0, "Số tín chỉ không được nhỏ hơn 0"]
+            required: true,
+            min: 0
         },
 
-        // Trạng thái môn học dự kiến
+        // Hình thức đăng ký
+        registrationType: {
+            type: String,
+            enum: [
+                "retake",
+                "improvement",
+                "elective"
+            ],
+            default: null
+        },
+
+        // Kết quả học tập trước đó
+        previousAcademicRecord: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "AcademicRecord",
+            default: null
+        },
+
+        // Điểm trước khi học lại hoặc cải thiện
+        previousGradePoint4: {
+            type: Number,
+            min: 0,
+            max: 4,
+            default: null
+        },
+
+        // Điểm sinh viên mong muốn đạt được
+        targetGradePoint4: {
+            type: Number,
+            min: 0,
+            max: 4,
+            default: null
+        },
+
+        // Lý do đăng ký
+        registrationReason: {
+            type: String,
+            trim: true,
+            maxlength: 1000,
+            default: ""
+        },
+
+        // Trạng thái yêu cầu
         status: {
             type: String,
-            enum: {
-                values: [
-                    "planned",
-                    "approved",
-                    "rejected",
-                    "cancelled"
-                ],
-                message: "Trạng thái môn học không hợp lệ"
-            },
+            enum: [
+                "planned",
+                "pending",
+                "approved",
+                "rejected",
+                "cancelled"
+            ],
             default: "planned"
         },
 
-        // Lý do từ chối môn học
+        // Thời điểm gửi xét duyệt
+        submittedAt: {
+            type: Date,
+            default: null
+        },
+
+        // Người xét duyệt
+        reviewedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        // Thời điểm xét duyệt
+        reviewedAt: {
+            type: Date,
+            default: null
+        },
+
+        // Nhận xét của cố vấn
+        reviewerComment: {
+            type: String,
+            trim: true,
+            maxlength: 1000,
+            default: ""
+        },
+
+        // Lý do từ chối
         rejectionReason: {
             type: String,
             trim: true,
-            default: "",
-            maxlength: [
-                500,
-                "Lý do từ chối không được vượt quá 500 ký tự"
-            ]
+            maxlength: 500,
+            default: ""
         },
 
-        // Ghi chú bổ sung
+        // Ghi chú của sinh viên
         note: {
             type: String,
             trim: true,
-            default: "",
-            maxlength: [
-                1000,
-                "Ghi chú không được vượt quá 1000 ký tự"
-            ]
+            maxlength: 1000,
+            default: ""
         }
     },
     {
-        // Tự động tạo createdAt và updatedAt
         timestamps: true,
-
-        // Không sử dụng trường __v
         versionKey: false
     }
 );
@@ -80,25 +130,57 @@ const plannedCourseSchema = new mongoose.Schema(
 // =====================================================
 
 plannedCourseSchema.pre("validate", function () {
-    // Nếu môn học bị từ chối thì phải có lý do
-    if (this.status === "rejected" && !this.rejectionReason) {
+
+    if (
+        this.status === "rejected" &&
+        !this.rejectionReason?.trim()
+    ) {
         this.invalidate(
             "rejectionReason",
-            "Vui lòng cung cấp lý do từ chối môn học"
+            "Vui lòng cung cấp lý do từ chối"
         );
     }
 
-    // Các trạng thái khác không cần lưu lý do từ chối
     if (this.status !== "rejected") {
         this.rejectionReason = "";
     }
+
+    // Kiểm tra dữ liệu học lại và cải thiện
+    if (
+        ["retake", "improvement"]
+            .includes(this.registrationType)
+    ) {
+
+        if (!this.previousAcademicRecord) {
+            this.invalidate(
+                "previousAcademicRecord",
+                "Thiếu kết quả học tập trước đó"
+            );
+        }
+
+        if (this.targetGradePoint4 == null) {
+            this.invalidate(
+                "targetGradePoint4",
+                "Vui lòng nhập điểm mục tiêu"
+            );
+        }
+
+        if (!this.registrationReason?.trim()) {
+            this.invalidate(
+                "registrationReason",
+                "Vui lòng nhập lý do đăng ký"
+            );
+        }
+
+    }
+
 });
 
 // =====================================================
 // INDEX
 // =====================================================
 
-// Một môn học chỉ xuất hiện một lần trong cùng kế hoạch
+// Mỗi học phần chỉ xuất hiện một lần trong kế hoạch
 plannedCourseSchema.index(
     {
         studyPlan: 1,
@@ -109,24 +191,26 @@ plannedCourseSchema.index(
     }
 );
 
-// Hỗ trợ tìm môn học theo kế hoạch và trạng thái
 plannedCourseSchema.index({
     studyPlan: 1,
     status: 1
 });
 
-// Hỗ trợ tìm kế hoạch có chứa môn học
 plannedCourseSchema.index({
     subject: 1
 });
 
-// =====================================================
-// EXPORT MODEL
-// =====================================================
+plannedCourseSchema.index({
+    status: 1,
+    submittedAt: -1
+});
 
-const PlannedCourse = mongoose.model(
+plannedCourseSchema.index({
+    registrationType: 1,
+    status: 1
+});
+
+module.exports = mongoose.model(
     "PlannedCourse",
     plannedCourseSchema
 );
-
-module.exports = PlannedCourse;

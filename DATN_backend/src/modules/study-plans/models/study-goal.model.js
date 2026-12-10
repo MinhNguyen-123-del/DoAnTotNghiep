@@ -38,7 +38,7 @@ const studyGoalSchema = new mongoose.Schema(
     goalType: {
       type: String,
       enum: {
-        values: ["gpa", "credits"],
+        values: ["gpa", "credits", "study_hours", "personal"],
         message: "Loại mục tiêu không hợp lệ",
       },
       required: [true, "Loại mục tiêu không được để trống"],

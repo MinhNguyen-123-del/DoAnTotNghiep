@@ -93,7 +93,8 @@ const updateAdministrativeClass = async (
         const result =
             await service.updateAdministrativeClass(
                 req.params.id,
-                req.body
+                req.body,
+                req.user
             );
 
         return res.status(200).json({

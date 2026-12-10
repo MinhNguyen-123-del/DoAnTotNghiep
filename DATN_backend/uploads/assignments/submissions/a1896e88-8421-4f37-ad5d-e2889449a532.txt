@@ -1,0 +1,39 @@
+A. Môi trường và khởi động server
+[ ] File .env: Có nằm ở thư mục gốc DATN_backend, cùng cấp package.json không?
+[ ] Biến môi trường: Có MONGODB_URI, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, GEMINI_API_KEY không?
+[ ] src/server.js: Có nạp dotenv trước khi import app.js không?
+[ ] src/config/environment.js: Tên biến có khớp chính xác với file .env không?
+[ ] src/app.js: Có đăng ký các Routes và middleware xử lý lỗi không?
+[ ] MongoDB: MongoDB có đang chạy và kết nối được không?
+[ ] npm run dev: Server có chạy ổn định, không còn app crashed không?
+
+B. Xác thực và phân quyền
+[ ] auth.middleware.js: Có gắn userId và role vào req.user không?
+[ ] role.middleware.js: Có export authorize đúng cách không?
+[ ] user.model.js: Enum role đã có instructor chưa?
+[ ] auth.routes.js: API đăng nhập có hoạt động không?
+[ ] JWT: Token Admin, giảng viên và sinh viên có hợp lệ không?
+
+C. Phân hệ chuyên cần
+[ ] course-class.model.js: Các trường lớp học phần và giới hạn nghỉ có hợp lệ không?
+[ ] course-enrollment.model.js: Có ngăn ghi danh trùng sinh viên không?
+[ ] course-session.model.js: Có ngăn tạo trùng buổi học không?
+[ ] attendance-record.model.js: Có ngăn điểm danh trùng sinh viên trong một buổi không?
+[ ] attendance.config.js: Có quy định 5 buổi/tín chỉ và 2 lần muộn = 1 buổi nghỉ không?
+[ ] attendance.service.js: Có kiểm tra giới hạn nghỉ, giảng viên phụ trách và đồng bộ cảnh báo không?
+[ ] attendance.controller.js: Có nhận và truyền đúng dữ liệu từ request không?
+[ ] attendance.routes.js: Có khai báo đúng các API và phân quyền không?
+
+D. Analytics và cảnh báo
+[ ] academic-alert.model.js: Có attendance_warning, exam_ineligible và courseClass không?
+[ ] Cảnh báo ngưỡng nghỉ: Nghỉ đúng giới hạn tạo attendance_warning không?
+[ ] Không đủ điều kiện thi: Nghỉ vượt giới hạn tạo exam_ineligible không?
+[ ] Sửa điểm danh: Cảnh báo có tự cập nhật hoặc resolve không?
+[ ] Dữ liệu nhất quán: Nếu lưu điểm danh thành công nhưng tạo cảnh báo lỗi, có cơ chế xử lý không?
+
+E. Postman
+[ ] URL API: Có sử dụng đúng http://localhost:5000 và đường dẫn route không?
+[ ] Authorization: Có Bearer Token hợp lệ không?
+[ ] Headers: Content-Type có là application/json không?
+[ ] Body: Có dùng raw JSON và ObjectId thực tế không?
+[ ] Response: Có kiểm tra mã HTTP và nội dung lỗi không?

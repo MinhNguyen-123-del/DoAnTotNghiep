@@ -1,6 +1,7 @@
 
 const fs = require("fs/promises");
 const path = require("path");
+const { notifyEnrolled } = require("../../notifications/course-notification.service");
 
 const {
     parseDocument
@@ -83,7 +84,9 @@ const uploadKnowledgeDocument = async (req, res, next) => {
             scope: scope || "public",
             academicYear: academicYear || "",
             version: version || "1.0",
-            uploadedBy: req.user?.userId || null
+            uploadedBy: req.user?.userId || null,
+            courseClass: req.knowledgeCourse?._id || null,
+            subject: req.knowledgeCourse?.subject || null
         });
 
         // Chia nội dung và lưu các Chunk
@@ -95,6 +98,11 @@ const uploadKnowledgeDocument = async (req, res, next) => {
                 overlap: 200
             }
         );
+
+        if (req.knowledgeCourse && document.scope === "public") {
+            try { await notifyEnrolled(req.knowledgeCourse._id, { title: "Tài liệu học tập mới", message: `Giảng viên đã chia sẻ tài liệu: ${document.title}`, eventKey: `document:${document._id}`, referenceId: document._id, actionUrl: "#Thư viện học tập" }); }
+            catch (error) { console.error("Không gửi được thông báo tài liệu:", error.message); }
+        }
 
         return res.status(201).json({
             success: true,

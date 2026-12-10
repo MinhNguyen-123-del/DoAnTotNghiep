@@ -1,0 +1,15 @@
+import { useCallback, useEffect, useState } from "react";
+import api from "../../services/api";
+import type { ApiResponse, Notice } from "../../types";
+import { getError } from "../../utils/error";
+
+type List = { data: Notice[]; totalPages: number };
+const types: Record<string, string> = { exam_schedule: "Lịch thi", deadline_reminder: "Nhắc hạn", credit_warning: "Cảnh báo học vụ", regulation_update: "Quy chế", system: "Hệ thống" };
+export default function NotificationsPage({ onChanged, onNavigate }: { onChanged: () => void; onNavigate: (url: string) => void }) {
+ const [items,setItems]=useState<Notice[]>([]),[page,setPage]=useState(1),[pages,setPages]=useState(1),[read,setRead]=useState("all"),[type,setType]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ const load=useCallback(async()=>{setLoading(true);setError("");try{const r=await api.get<ApiResponse<List>>("/notifications",{params:{page,limit:20,...(read==="all"?{}:{isRead:read==="read"}),...(type?{type}:{})}});setItems(r.data.data.data);setPages(Math.max(1,r.data.data.totalPages));}catch(e){setError(getError(e));}finally{setLoading(false);}},[page,read,type]);
+ useEffect(()=>{void Promise.resolve().then(load);},[load]);
+ async function open(item:Notice){try{if(!item.isRead){await api.patch(`/notifications/${item._id}/read`);await load();onChanged();}if(item.actionUrl)onNavigate(item.actionUrl);}catch(e){setError(getError(e));}}
+ async function readAll(){try{await api.patch("/notifications/read-all");await load();onChanged();}catch(e){setError(getError(e));}}
+ return <section className="academic-panel"><h2>Thông báo</h2><div className="admin-tabs"><label>Trạng thái <select value={read} onChange={e=>{setRead(e.target.value);setPage(1);}}><option value="all">Tất cả</option><option value="unread">Chưa đọc</option><option value="read">Đã đọc</option></select></label><label>Loại <select value={type} onChange={e=>{setType(e.target.value);setPage(1);}}><option value="">Tất cả</option>{Object.entries(types).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><button className="secondary" onClick={()=>void readAll()}>Đánh dấu tất cả đã đọc</button><button className="secondary" onClick={()=>void load()}>Tải lại</button></div>{error&&<p role="alert">{error}</p>}{loading?<p>Đang tải thông báo…</p>:items.length?items.map(n=><article className={n.isRead?"notification":"notification unread"} key={n._id}><div><h3>{n.title}</h3><p>{n.message}</p><time>{new Date(n.createdAt).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"})} · {n.isRead?"Đã đọc":"Chưa đọc"} · {types[n.type??""]??"Thông báo"}</time><p><button className="admin-link" onClick={()=>void open(n)}>{n.actionUrl?"Mở thông báo":n.isRead?"Đã đọc":"Đánh dấu đã đọc"}</button></p></div></article>):<p>Chưa có thông báo phù hợp.</p>}<div className="admin-tabs"><button disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Trang trước</button><span>Trang {page} / {pages}</span><button disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>Trang sau</button></div></section>;
+}

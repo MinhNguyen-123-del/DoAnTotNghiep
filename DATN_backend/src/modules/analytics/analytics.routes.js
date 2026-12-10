@@ -1,102 +1,175 @@
 
 const express = require("express");
+
 const router = express.Router();
 
-const authenticate = require("../../middlewares/auth.middleware");
+const authenticate = require(
+    "../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../middlewares/role.middleware"
+);
 
 const {
     requirePermission
-} = require("../../middlewares/permission.middleware");
+} = require(
+    "../../middlewares/permission.middleware"
+);
 
 const {
     checkStudentAccess
-} = require("../../middlewares/student-access.middleware");
+} = require(
+    "../../middlewares/student-access.middleware"
+);
 
-const controller = require("./analytics.controller");
+const controller = require(
+    "./analytics.controller"
+);
 
 // =====================================================
-// AUTHENTICATION
+// 1. AUTHENTICATION
 // =====================================================
 
 // Tat ca API Analytics deu yeu cau dang nhap
+
 router.use(authenticate);
 
 // =====================================================
-// RBAC + OWNERSHIP
+// 2. RBAC + OWNERSHIP
 // =====================================================
 
-// Kiem tra quyen doc du lieu hoc tap
-// va pham vi sinh vien duoc truy cap
+// Admin: Xem tat ca sinh vien
+// Advisor: Xem sinh vien duoc phan cong
+// Student: Chi xem du lieu cua minh
+// Instructor: Khong duoc truy cap Analytics
+
 const canReadStudentAnalytics = [
+
+    authorize(
+        "admin",
+        "advisor",
+        "student"
+    ),
+
     requirePermission("academic:read"),
+
     checkStudentAccess()
 ];
 
-// Kiem tra quyen ghi du lieu hoc tap
-// va pham vi sinh vien duoc thao tac
+// Chi Admin va Advisor duoc tao canh bao hoc tap.
+// Advisor chi duoc thao tac voi sinh vien phu trach.
+
 const canWriteStudentAnalytics = [
-    requirePermission("academic:write"),
+
+    authorize(
+        "admin",
+        "advisor"
+    ),
+
+    requirePermission("analytics:read"),
+
     checkStudentAccess()
 ];
 
 // =====================================================
-// ANALYTICS ROUTES
+// 3. XU HUONG GPA
 // =====================================================
 
-// 1. Xu huong GPA
 router.get(
     "/students/:studentId/gpa-trend",
+
     ...canReadStudentAnalytics,
+
     controller.getGPATrend
 );
 
-// 2. Phan tich mon hoc
+// =====================================================
+// 4. PHAN TICH MON HOC
+// =====================================================
+
 router.get(
     "/students/:studentId/subjects",
+
     ...canReadStudentAnalytics,
+
     controller.getSubjectAnalysis
 );
 
-// 3. Phan tich nguy co hoc tap
+// =====================================================
+// 5. PHAN TICH NGUY CO HOC TAP
+// =====================================================
+
 router.get(
     "/students/:studentId/risk",
+
     ...canReadStudentAnalytics,
+
     controller.getAcademicRisk
 );
 
-// 4. Canh bao tin chi
+// =====================================================
+// 6. CANH BAO TIN CHI
+// =====================================================
+
 router.get(
     "/students/:studentId/credit-warning",
+
     ...canReadStudentAnalytics,
+
     controller.getCreditWarning
 );
 
-// 5. Du bao GPA
+// =====================================================
+// 7. DU BAO GPA
+// =====================================================
+
 router.post(
     "/students/:studentId/gpa-forecast",
+
     ...canReadStudentAnalytics,
+
     controller.forecastGPA
 );
 
-// 6. De xuat cai thien hoc tap
+// =====================================================
+// 8. DE XUAT CAI THIEN HOC TAP
+// =====================================================
+
 router.get(
     "/students/:studentId/improvement-plan",
+
     ...canReadStudentAnalytics,
+
     controller.getImprovementPlan
 );
 
-// 7. Danh sach canh bao hoc tap
+// =====================================================
+// 9. DANH SACH CANH BAO HOC TAP
+// =====================================================
+
 router.get(
     "/students/:studentId/alerts",
+
     ...canReadStudentAnalytics,
+
     controller.getAlerts
 );
 
-// 8. Tao canh bao hoc tap
+// =====================================================
+// 10. TAO CANH BAO HOC TAP
+// =====================================================
+
 router.post(
     "/students/:studentId/alerts/generate",
+
     ...canWriteStudentAnalytics,
+
     controller.generateAlerts
 );
+
+// =====================================================
+// EXPORT
+// =====================================================
 
 module.exports = router;

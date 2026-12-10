@@ -4,6 +4,7 @@ const academicAlertService = require(
 );
 const StudentProfile = require("../students/student-profile.model");
 const Semester = require("./models/semester.model");
+const { withSemesterLock } = require("./semester-lifecycle.service");
 const StudentSemesterProgress = require(
     "./models/student-semester-progress.model"
 );
@@ -61,7 +62,7 @@ const findSemesterOrThrow = async (semesterId) => {
 // =====================================================
 
 
-const saveStudentSemesterProgress = async (data) => {
+const saveStudentSemesterProgressUnlocked = async (data) => {
     const studentId = data.student;
     const semesterId = data.semester;
     const semesterNumber = Number(data.semesterNumber);
@@ -174,6 +175,8 @@ const saveStudentSemesterProgress = async (data) => {
 // =====================================================
 // 3. LAY TIEN DO HOC KY CUA SINH VIEN
 // =====================================================
+
+const saveStudentSemesterProgress = async data => withSemesterLock(data.semester, () => saveStudentSemesterProgressUnlocked(data));
 
 const getStudentSemesterProgresses = async (studentId) => {
     await findStudentOrThrow(studentId);

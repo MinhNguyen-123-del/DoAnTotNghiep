@@ -92,6 +92,7 @@ const getNotifications = async (userId, query = {}) => {
   if (query.isRead !== undefined) {
     filter.isRead = query.isRead;
   }
+  if (query.type) filter.type = query.type;
 
   const [data, total] = await Promise.all([
     Notification.find(filter)

@@ -4,7 +4,7 @@ import api from "../../services/api";
 import { getError } from "../../utils/error";
 
 type Document = { _id: string; title: string; fileName: string; category: string; processingStatus: string; status: string };
-const categories: Record<string, string> = { academic_regulations: "Quy chế đào tạo", training_program: "Chương trình đào tạo", graduation_requirements: "Điều kiện tốt nghiệp", student_handbook: "Sổ tay sinh viên", study_guidance: "Hướng dẫn học tập", other: "Khác" };
+const categories: Record<string, string> = { textbook: "Giáo trình", lecture: "Bài giảng", revision_outline: "Đề cương ôn tập", practice_exercise: "Bài tập tham khảo", shared_exam: "Đề thi được phép chia sẻ", academic_regulations: "Quy chế đào tạo", training_program: "Chương trình đào tạo", graduation_requirements: "Điều kiện tốt nghiệp", student_handbook: "Sổ tay sinh viên", study_guidance: "Hướng dẫn học tập", other: "Khác" };
 const statuses: Record<string, string> = { active: "Đang sử dụng", inactive: "Tạm ngừng", archived: "Lưu trữ", pending: "Chờ xử lý", processing: "Đang xử lý", completed: "Hoàn tất", failed: "Thất bại" };
 
 export default function KnowledgePage() {

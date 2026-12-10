@@ -12,6 +12,7 @@ const AdministrativeClass = require("../administrative-class/administrative-clas
 const AcademicRecord = require("../academic/models/academic-record.model");
 const CourseClass = require("../attendance/models/course-class.model");
 const PlannedCourse = require("../study-plans/models/planned-course.model");
+const User = require("../users/user.model");
 
 // =====================================================
 // 1. HAM HO TRO
@@ -91,11 +92,12 @@ const updateFacultyName = async (id, name) => {
 
 const deleteFaculty = async (id) => {
     const faculty = await findDocumentOrThrow(Faculty, id, "khoa");
-    const [major, student] = await Promise.all([
+    const [major, student, user] = await Promise.all([
         Major.exists({ faculty: faculty._id }),
-        StudentProfile.exists({ "faculty.code": faculty.facultyCode })
+        StudentProfile.exists({ "faculty.code": faculty.facultyCode }),
+        User.exists({ faculty: faculty._id })
     ]);
-    if (major || student) throw createError("Không thể xóa khoa đang được ngành hoặc hồ sơ sinh viên sử dụng", 409);
+    if (major || student || user) throw createError("Không thể xóa khoa đang được ngành, hồ sơ sinh viên hoặc tài khoản sử dụng", 409);
     await faculty.deleteOne();
 };
 
@@ -401,6 +403,7 @@ const addSubjectToCurriculumVersion = async (versionId, data) => {
         data.subject,
         "mon hoc"
     );
+    if (subject.status !== "active") throw createError("Không thể thêm môn đã ngừng hoạt động vào chương trình", 409);
 
     try {
         const curriculumSubject = await CurriculumSubject.create({

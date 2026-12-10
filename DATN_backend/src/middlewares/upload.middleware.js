@@ -66,7 +66,13 @@ const upload = multer({
 
 // Middleware upload một tài liệu
 const uploadKnowledgeFile = upload.single("file");
+const uploadChatAttachment = multer({
+    storage: multer.memoryStorage(),
+    fileFilter,
+    limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4 }
+}).single("file");
 
 module.exports = {
-    uploadKnowledgeFile
+    uploadKnowledgeFile,
+    uploadChatAttachment
 };

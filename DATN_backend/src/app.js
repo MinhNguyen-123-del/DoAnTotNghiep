@@ -12,12 +12,17 @@ const notificationRoutes = require(
 const examScheduleRoutes = require(
     "./modules/academic/exam-schedule/exam-schedule.routes"
 );
+const academicGradingRoutes = require(
+    "./modules/academic/academic-grading.routes"
+);
 // Authentication
 const authRoutes = require("./modules/auth/auth.routes");
 
 // Users
 const userRoutes = require("./modules/users/user.routes");
-
+const advisorRoutes = require(
+    "./modules/users/advisor.routes"
+);
 // Students
 const studentRoutes = require("./modules/students/student.routes");
 
@@ -127,13 +132,15 @@ app.get("/", (req, res) => {
 
 // Authentication
 app.use("/api/auth", authRoutes);
+app.use("/api/admin", require("./modules/admin/admin.routes"));
 
 // Users
 app.use("/api/users", userRoutes);
 
 // Students
 app.use("/api/students", studentRoutes);
-
+//advisor
+app.use("/api/advisors", advisorRoutes);
 // Academic
 app.use("/api/academic", academicRoutes);
 
@@ -158,6 +165,8 @@ app.use(
 );
 
 // Study Plans
+app.use("/api/study-plans", require("./modules/study-plans/assignment-files.routes"));
+app.use("/api/study-plans", require("./modules/study-plans/instructor-task.routes"));
 app.use("/api/study-plans", studyPlanRoutes);
 
 // Attendance
@@ -180,7 +189,9 @@ app.use(
     "/api/administrative-classes",
     administrativeClassStudentRoutes
 );
+app.use("/api/academic", academicGradingRoutes);
 
+app.use("/api/academic", academicRoutes);
 // Analytics
 app.use("/api/analytics", analyticsRoutes);
 
@@ -189,6 +200,8 @@ app.use("/api/chat", chatRoutes);
 
 // Knowledge
 app.use("/api/knowledge", knowledgeRoutes);
+app.use("/api/library", require("./modules/chat/knowledge/library.routes"));
+app.use("/api/instructor-library", require("./modules/chat/knowledge/instructor-library.routes"));
 // =====================================================
 // 6. HANDLE UNKNOWN API
 // =====================================================

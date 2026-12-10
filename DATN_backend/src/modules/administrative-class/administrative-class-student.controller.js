@@ -6,7 +6,8 @@ const addStudent = async (req, res, next) => {
     try {
         const result = await service.addStudentToClass(
             req.params.id,
-            req.body.studentId
+            req.body.studentId,
+            req.user
         );
 
         res.status(200).json({
@@ -39,7 +40,8 @@ const transferStudent = async (req, res, next) => {
     try {
         const result = await service.transferStudent(
             req.params.studentId,
-            req.body.targetClassId
+            req.body.targetClassId,
+            req.user
         );
 
         res.json({
@@ -56,7 +58,8 @@ const removeStudent = async (req, res, next) => {
     try {
         const result = await service.removeStudentFromClass(
             req.params.id,
-            req.params.studentId
+            req.params.studentId,
+            req.user
         );
 
         res.json({

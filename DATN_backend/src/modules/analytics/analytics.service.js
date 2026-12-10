@@ -8,7 +8,7 @@ const StudentProfile = require("../students/student-profile.model");
 const StudentSemesterProgress = require(
     "../academic/models/student-semester-progress.model"
 );
-
+const AcademicAlert = require("./academic-alert.model");
 const config = require("./analytics.config");
 
 const round = (value) => Number(value.toFixed(2));
@@ -425,49 +425,865 @@ const forecastGPA = async (studentId, input = {}) => {
 };
 
 // 6. Đề xuất kế hoạch cải thiện
+
+// =====================================================
+// 6. ĐỀ XUẤT KẾ HOẠCH CẢI THIỆN HỌC TẬP
+// =====================================================
+
 const getImprovementPlan = async (
     studentId,
-    targetGPA = config.defaultTargetGPA
+    targetGPA
 ) => {
-    const progress = await AcademicService.getStudyProgress(studentId);
 
-    const { records } = await getStudentData(studentId);
+    // =================================================
+    // 1. TRUY XUẤT DỮ LIỆU THỰC TẾ
+    // =================================================
+
+    const { student, records } =
+        await getStudentData(studentId);
+
+    const [
+        progress,
+        subjectAnalysis,
+        creditWarning,
+        alerts
+    ] = await Promise.all([
+
+        AcademicService.getStudyProgress(
+            studentId
+        ),
+
+        getSubjectAnalysis(
+            studentId
+        ),
+
+        getCreditWarning(
+            studentId
+        ),
+
+        AcademicAlert.find({
+            student: studentId,
+            status: "active"
+        })
+            .sort({
+                detectedAt: -1
+            })
+            .lean()
+
+    ]);
 
     const current = calculateGPA(records);
+
+    const currentGPA = current.gpa;
 
     const remainingCredits = Number(
         progress.progress.remainingCredits || 0
     );
 
-    const recommendations = [];
+    const earnedCredits = Number(
+        progress.progress.earnedCredits || 0
+    );
+
+    const totalCreditsRequired = Number(
+        progress.curriculum.totalCreditsRequired || 0
+    );
+
+    // =================================================
+    // 2. XÁC ĐỊNH GPA MỤC TIÊU
+    // =================================================
+
+    let target;
+
+    if (
+        targetGPA == null ||
+        targetGPA === ""
+    ) {
+
+        target = currentGPA == null
+
+            ? config.defaultTargetGPA
+
+            : round(
+                Math.min(
+                    4,
+                    currentGPA + 0.2
+                )
+            );
+
+    } else {
+
+        target = Number(targetGPA);
+
+    }
+
+    if (
+        !Number.isFinite(target) ||
+        target < 0 ||
+        target > 4
+    ) {
+
+        const error = new Error(
+            "GPA mục tiêu phải nằm trong khoảng từ 0 đến 4"
+        );
+
+        error.statusCode = 400;
+
+        throw error;
+
+    }
+
+    const improvementAmount =
+        currentGPA == null
+
+            ? null
+
+            : round(
+                target - currentGPA
+            );
+
+    let goalType = "initial";
+
+    if (currentGPA !== null) {
+
+        if (target > currentGPA) {
+
+            goalType = "improve";
+
+        } else if (target === currentGPA) {
+
+            goalType = "maintain";
+
+        } else {
+
+            goalType = "minimum";
+
+        }
+
+    }
+
+    // =================================================
+    // 3. PHÂN TÍCH HỌC PHẦN
+    // =================================================
+
+    const totalSubjects =
+        subjectAnalysis.totalSubjects;
+
+    const passedSubjects =
+        subjectAnalysis.passedSubjects;
+
+    const failedSubjects =
+        subjectAnalysis.failedSubjects;
+
+    const passedRate = totalSubjects > 0
+
+        ? round(
+            passedSubjects /
+            totalSubjects * 100
+        )
+
+        : null;
+
+    // Học phần chưa đạt ở lần học mới nhất
+
+    const failedCourses =
+        subjectAnalysis.subjects.filter(
+            item => item.isPassed === false
+        );
+
+    // Học phần đã đạt nhưng điểm dưới GPA mục tiêu
+
+    const weakCourses =
+        subjectAnalysis.subjects
+            .filter(item =>
+
+                item.isPassed === true &&
+
+                item.gradePoint4 != null &&
+
+                Number(item.gradePoint4) < target
+
+            )
+            .sort(
+                (a, b) =>
+                    Number(a.gradePoint4) -
+                    Number(b.gradePoint4)
+            );
+
+    // =================================================
+    // 4. TÍNH TOÁN DỰ BÁO GPA
+    // =================================================
+
     let forecast = null;
 
     if (remainingCredits > 0) {
-        forecast = await forecastGPA(studentId, {
-            targetGPA,
-            futureCredits: remainingCredits
-        });
 
-        if (forecast.achievable) {
-            recommendations.push(
-                `Cần đạt GPA trung bình khoảng ${Math.max(0, forecast.requiredAverageGPA)} ở các tín chỉ tiếp theo`
-            );
-        } else {
-            recommendations.push(
-                "Mục tiêu GPA không khả thi với số tín chỉ còn lại"
-            );
-        }
+        forecast = await forecastGPA(
+            studentId,
+            {
+                targetGPA: target,
+                futureCredits: remainingCredits
+            }
+        );
+
     }
 
-    return {
-        studentId,
-        currentGPA: current.gpa,
-        targetGPA: Number(targetGPA),
-        remainingCredits,
-        forecast,
-        recommendations
+    // =================================================
+    // 5. PHÂN TÍCH CẢNH BÁO HỌC VỤ
+    // =================================================
+
+    const attendanceAlerts =
+        alerts.filter(
+            alert =>
+                alert.type ===
+                "attendance_warning"
+        );
+
+    const examAlerts =
+        alerts.filter(
+            alert =>
+                alert.type ===
+                "exam_ineligible"
+        );
+
+    const highSeverityAlerts =
+        alerts.filter(
+            alert =>
+                alert.severity === "high"
+        );
+
+    // =================================================
+    // 6. ĐIỂM MẠNH CỦA SINH VIÊN
+    // =================================================
+
+    const strengths = [];
+
+    if (
+        currentGPA !== null &&
+        currentGPA >= config.lowGPA
+    ) {
+
+        strengths.push({
+
+            type: "gpa",
+
+            title:
+                "GPA đạt trên hoặc bằng ngưỡng cảnh báo",
+
+            description:
+                `GPA tích lũy hiện tại là ${currentGPA.toFixed(2)}/4.0.`
+
+        });
+
+    }
+
+    if (
+        totalSubjects > 0 &&
+        passedSubjects === totalSubjects
+    ) {
+
+        strengths.push({
+
+            type: "subjects",
+
+            title:
+                "Hoàn thành tốt các học phần đã có kết quả",
+
+            description:
+                `Đã đạt ${passedSubjects}/${totalSubjects} học phần.`
+
+        });
+
+    } else if (passedSubjects > 0) {
+
+        strengths.push({
+
+            type: "subjects",
+
+            title:
+                "Đã hoàn thành một số học phần",
+
+            description:
+                `Sinh viên đã đạt ${passedSubjects} học phần.`
+
+        });
+
+    }
+
+    if (earnedCredits > 0) {
+
+        strengths.push({
+
+            type: "credits",
+
+            title:
+                "Đã tích lũy tín chỉ",
+
+            description:
+                `Đã tích lũy ${earnedCredits}/${totalCreditsRequired} tín chỉ theo chương trình đào tạo.`
+
+        });
+
+    }
+
+    // =================================================
+    // 7. CÁC VẤN ĐỀ CẦN QUAN TÂM
+    // =====================================================
+
+    const concerns = [];
+
+    if (currentGPA === null) {
+
+        concerns.push({
+
+            type: "gpa",
+
+            severity: "low",
+
+            title:
+                "Chưa có dữ liệu GPA",
+
+            description:
+                "Cần có kết quả học tập đã xác nhận để đánh giá chính xác."
+
+        });
+
+    } else if (currentGPA < config.lowGPA) {
+
+        concerns.push({
+
+            type: "gpa",
+
+            severity:
+                currentGPA < config.severeGPA
+
+                    ? "high"
+
+                    : "medium",
+
+            title:
+                "GPA dưới ngưỡng cảnh báo",
+
+            description:
+                `GPA hiện tại ${currentGPA.toFixed(2)} thấp hơn ngưỡng ${config.lowGPA}.`
+
+        });
+
+    }
+
+    if (failedSubjects > 0) {
+
+        concerns.push({
+
+            type: "failed_subject",
+
+            severity:
+                failedSubjects >= 3
+
+                    ? "high"
+
+                    : "medium",
+
+            title:
+                "Có học phần chưa đạt",
+
+            description:
+                `Cần kiểm tra và lập kế hoạch học lại ${failedSubjects} học phần chưa đạt.`
+
+        });
+
+    }
+
+    if (attendanceAlerts.length > 0) {
+
+        concerns.push({
+
+            type: "attendance_warning",
+
+            severity:
+                attendanceAlerts.some(
+                    item =>
+                        item.severity === "high"
+                )
+
+                    ? "high"
+
+                    : "medium",
+
+            title:
+                "Cần cải thiện chuyên cần",
+
+            description:
+                `Có ${attendanceAlerts.length} cảnh báo chuyên cần đang hiệu lực.`
+
+        });
+
+    }
+
+    if (examAlerts.length > 0) {
+
+        concerns.push({
+
+            type: "exam_ineligible",
+
+            severity: "high",
+
+            title:
+                "Có cảnh báo không đủ điều kiện dự thi",
+
+            description:
+                `Có ${examAlerts.length} cảnh báo liên quan đến điều kiện dự thi.`
+
+        });
+
+    }
+
+    if (
+        creditWarning.assessmentStatus ===
+            "assessed" &&
+        creditWarning.hasWarning
+    ) {
+
+        concerns.push({
+
+            type: "insufficient_credits",
+
+            severity: "medium",
+
+            title:
+                "Chậm tiến độ tích lũy tín chỉ",
+
+            description:
+                `Đang thiếu ${creditWarning.missingCredits} tín chỉ so với tiến độ dự kiến.`
+
+        });
+
+    }
+
+    if (
+        creditWarning.assessmentStatus ===
+        "insufficient_data"
+    ) {
+
+        concerns.push({
+
+            type: "credit_assessment",
+
+            severity: "low",
+
+            title:
+                "Chưa đủ dữ liệu đánh giá tiến độ học kỳ",
+
+            description:
+                "Chưa thể kết luận sinh viên có bị chậm tiến độ tín chỉ hay không."
+
+        });
+
+    }
+
+    if (remainingCredits > 0) {
+
+        concerns.push({
+
+            type: "remaining_credits",
+
+            severity: "low",
+
+            title:
+                "Cần tiếp tục tích lũy tín chỉ",
+
+            description:
+                `Còn ${remainingCredits} tín chỉ cần hoàn thành theo chương trình đào tạo.`
+
+        });
+
+    }
+
+    if (forecast && !forecast.achievable) {
+
+        concerns.push({
+
+            type: "target_gpa",
+
+            severity: "medium",
+
+            title:
+                "GPA mục tiêu chưa khả thi",
+
+            description:
+                `GPA tối đa có thể đạt theo giả định hiện tại là ${forecast.maximumPossibleGPA.toFixed(2)}.`
+
+        });
+
+    }
+
+    // =================================================
+    // 8. XÂY DỰNG KẾ HOẠCH HÀNH ĐỘNG
+    // =================================================
+
+    const actionPlan = [];
+
+    if (examAlerts.length > 0) {
+
+        actionPlan.push({
+
+            type: "exam",
+
+            priority: "high",
+
+            title:
+                "Kiểm tra điều kiện dự thi",
+
+            description:
+                "Liên hệ giảng viên hoặc phòng đào tạo để xác minh nguyên nhân và được hướng dẫn xử lý.",
+
+            relatedCount:
+                examAlerts.length
+
+        });
+
+    }
+
+    if (attendanceAlerts.length > 0) {
+
+        actionPlan.push({
+
+            type: "attendance",
+
+            priority: "high",
+
+            title:
+                "Cải thiện chuyên cần",
+
+            description:
+                "Tham gia đầy đủ các buổi học tiếp theo, kiểm tra tình trạng điểm danh và liên hệ giảng viên để được hướng dẫn xử lý cảnh báo.",
+
+            relatedCount:
+                attendanceAlerts.length
+
+        });
+
+    }
+
+    if (failedCourses.length > 0) {
+
+        actionPlan.push({
+
+            type: "retake",
+
+            priority: "high",
+
+            title:
+                "Lập kế hoạch học lại học phần chưa đạt",
+
+            description:
+                "Ưu tiên kiểm tra các học phần chưa đạt và đăng ký học lại theo quy định đào tạo.",
+
+            subjects:
+                failedCourses.map(item => ({
+
+                    subjectId: item.subjectId,
+
+                    subjectCode: item.subjectCode,
+
+                    subjectName: item.subjectName,
+
+                    credits: item.credits,
+
+                    gradePoint4: item.gradePoint4
+
+                }))
+
+        });
+
+    }
+
+    if (
+        currentGPA !== null &&
+        currentGPA < config.lowGPA
+    ) {
+
+        actionPlan.push({
+
+            type: "low_gpa",
+
+            priority: "high",
+
+            title:
+                "Ưu tiên cải thiện GPA",
+
+            description:
+                "Rà soát các học phần có điểm thấp, xây dựng lịch ôn tập và trao đổi với cố vấn học tập."
+
+        });
+
+    }
+
+    if (
+        creditWarning.assessmentStatus ===
+            "assessed" &&
+        creditWarning.hasWarning
+    ) {
+
+        actionPlan.push({
+
+            type: "credit_warning",
+
+            priority: "high",
+
+            title:
+                "Bổ sung tín chỉ còn thiếu theo tiến độ",
+
+            description:
+                `Trao đổi với cố vấn học tập để xây dựng phương án bổ sung ${creditWarning.missingCredits} tín chỉ còn thiếu so với tiến độ dự kiến.`
+
+        });
+
+    }
+
+    if (forecast) {
+
+        if (forecast.achievable) {
+
+            let title =
+                "Hướng tới GPA mục tiêu";
+
+            if (goalType === "improve") {
+
+                title =
+                    "Nâng cao GPA tích lũy";
+
+            } else if (goalType === "maintain") {
+
+                title =
+                    "Duy trì GPA hiện tại";
+
+            } else if (goalType === "minimum") {
+
+                title =
+                    "Đảm bảo ngưỡng GPA mục tiêu";
+
+            }
+
+            actionPlan.push({
+
+                type: "gpa_target",
+
+                priority: "medium",
+
+                title,
+
+                description:
+                    `Để đạt GPA mục tiêu ${target.toFixed(2)}, cần đạt điểm trung bình khoảng ${Math.max(
+                        0,
+                        forecast.requiredAverageGPA
+                    ).toFixed(2)} trong ${remainingCredits} tín chỉ còn lại theo giả định dự báo.`
+
+            });
+
+        } else {
+
+            actionPlan.push({
+
+                type: "adjust_target",
+
+                priority: "medium",
+
+                title:
+                    "Điều chỉnh GPA mục tiêu",
+
+                description:
+                    `Mục tiêu ${target.toFixed(2)} vượt khả năng dự báo hiện tại. GPA tối đa theo giả định là ${forecast.maximumPossibleGPA.toFixed(2)}. Hãy điều chỉnh mục tiêu hoặc trao đổi với cố vấn về phương án cải thiện điểm.`
+
+            });
+
+        }
+
+    }
+
+    if (weakCourses.length > 0) {
+
+        actionPlan.push({
+
+            type: "weak_subjects",
+
+            priority: "medium",
+
+            title:
+                "Rà soát các học phần có điểm dưới mục tiêu",
+
+            description:
+                "Xác định những nội dung kiến thức còn hạn chế và củng cố kiến thức nền tảng. Việc học cải thiện điểm cần tuân theo quy định của trường.",
+
+            subjects:
+                weakCourses.map(item => ({
+
+                    subjectId: item.subjectId,
+
+                    subjectCode: item.subjectCode,
+
+                    subjectName: item.subjectName,
+
+                    credits: item.credits,
+
+                    gradePoint4: item.gradePoint4
+
+                }))
+
+        });
+
+    }
+
+    if (
+        totalSubjects > 0 &&
+        passedSubjects === totalSubjects
+    ) {
+
+        actionPlan.push({
+
+            type: "maintain_results",
+
+            priority: "low",
+
+            title:
+                "Duy trì tỷ lệ học phần đạt",
+
+            description:
+                "Tiếp tục duy trì phương pháp học tập hiệu quả, hoàn thành bài tập đúng hạn và chủ động ôn tập trước các kỳ thi."
+
+        });
+
+    }
+
+    if (remainingCredits > 0) {
+
+        actionPlan.push({
+
+            type: "study_plan",
+
+            priority: "medium",
+
+            title:
+                "Xây dựng kế hoạch tích lũy tín chỉ",
+
+            description:
+                `Phân bổ ${remainingCredits} tín chỉ còn lại theo chương trình đào tạo, điều kiện tiên quyết và khả năng học tập của bản thân.`
+
+        });
+
+    }
+
+    if (actionPlan.length === 0) {
+
+        actionPlan.push({
+
+            type: "general",
+
+            priority: "low",
+
+            title:
+                "Theo dõi kết quả học tập",
+
+            description:
+                "Tiếp tục cập nhật kết quả học tập và trao đổi với cố vấn học tập khi cần hỗ trợ."
+
+        });
+
+    }
+
+    // Sắp xếp theo mức độ ưu tiên
+
+    const priorityOrder = {
+
+        high: 1,
+
+        medium: 2,
+
+        low: 3
+
     };
+
+    actionPlan.sort(
+
+        (a, b) =>
+
+            priorityOrder[a.priority] -
+
+            priorityOrder[b.priority]
+
+    );
+
+    // =================================================
+    // 9. TRẢ VỀ KẾT QUẢ
+    // =================================================
+
+    return {
+
+        studentId: student._id,
+
+        currentGPA,
+
+        targetGPA: target,
+
+        improvementAmount,
+
+        goalType,
+
+        remainingCredits,
+
+        forecast,
+
+        academicSummary: {
+
+            totalSubjects,
+
+            passedSubjects,
+
+            failedSubjects,
+
+            passedRate,
+
+            earnedCredits,
+
+            totalCreditsRequired,
+
+            remainingCredits,
+
+            activeAlerts:
+                alerts.length,
+
+            highSeverityAlerts:
+                highSeverityAlerts.length,
+
+            attendanceAlerts:
+                attendanceAlerts.length,
+
+            examAlerts:
+                examAlerts.length
+
+        },
+
+        strengths,
+
+        concerns,
+
+        weakCourses,
+
+        actionPlan,
+
+        // Giữ tương thích với Frontend cũ
+
+        recommendations:
+            actionPlan.map(
+                item => item.description
+            ),
+
+        generatedAt:
+            new Date().toISOString()
+
+    };
+
 };
+
 
 module.exports = {
     getGPATrend,

@@ -9,6 +9,7 @@ const authenticate = require(
 const { authorize } = require(
     "../../middlewares/role.middleware"
 );
+const { requirePermission } = require("../../middlewares/permission.middleware");
 
 const controller = require(
     "./administrative-class-student.controller"
@@ -31,6 +32,7 @@ router.use(authorize("admin"));
 
 router.post(
     "/:id/students",
+    requirePermission("users:manage"),
     controller.addStudent
 );
 
@@ -51,6 +53,7 @@ router.get(
 
 router.patch(
     "/students/:studentId/transfer",
+    requirePermission("users:manage"),
     controller.transferStudent
 );
 
@@ -61,6 +64,7 @@ router.patch(
 
 router.delete(
     "/:id/students/:studentId",
+    requirePermission("users:manage"),
     controller.removeStudent
 );
 

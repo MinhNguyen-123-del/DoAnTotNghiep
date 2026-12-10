@@ -46,6 +46,11 @@ const knowledgeDocumentSchema = new mongoose.Schema(
                 "graduation_requirements",
                 "student_handbook",
                 "study_guidance",
+                "textbook",
+                "lecture",
+                "revision_outline",
+                "practice_exercise",
+                "shared_exam",
                 "other"
             ],
             default: "other"
@@ -57,6 +62,8 @@ const knowledgeDocumentSchema = new mongoose.Schema(
             enum: ["public", "internal"],
             default: "public"
         },
+        courseClass: { type: mongoose.Schema.Types.ObjectId, ref: "CourseClass", default: null },
+        subject: { type: mongoose.Schema.Types.ObjectId, ref: "Subject", default: null },
 
         // Năm áp dụng tài liệu
         academicYear: {

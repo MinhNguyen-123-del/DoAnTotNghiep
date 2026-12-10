@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const Faculty = require("../src/modules/curriculums/faculty.model");
 const Major = require("../src/modules/curriculums/major.model");
 const StudentProfile = require("../src/modules/students/student-profile.model");
+const User = require("../src/modules/users/user.model");
 const service = require("../src/modules/curriculums/curriculum.service");
 
 const id = "507f1f77bcf86cd799439011";
@@ -28,9 +29,13 @@ test("từ chối xóa khoa đang có ngành hoặc sinh viên", async () => {
     mock.method(Faculty, "findById", async () => ({ _id: id, facultyCode: "CNTT", deleteOne: remove }));
     const major = mock.method(Major, "exists", async () => ({ _id: id }));
     const student = mock.method(StudentProfile, "exists", async () => null);
+    const user = mock.method(User, "exists", async () => null);
     await assert.rejects(service.deleteFaculty(id), { statusCode: 409 });
     major.mock.mockImplementation(async () => null);
     student.mock.mockImplementation(async () => ({ _id: id }));
+    await assert.rejects(service.deleteFaculty(id), { statusCode: 409 });
+    student.mock.mockImplementation(async () => null);
+    user.mock.mockImplementation(async () => ({ _id: id }));
     await assert.rejects(service.deleteFaculty(id), { statusCode: 409 });
     assert.equal(remove.mock.callCount(), 0);
 });
@@ -40,6 +45,7 @@ test("cho phép xóa khoa chưa có liên kết", async () => {
     mock.method(Faculty, "findById", async () => ({ _id: id, facultyCode: "CNTT", deleteOne: remove }));
     mock.method(Major, "exists", async () => null);
     mock.method(StudentProfile, "exists", async () => null);
+    mock.method(User, "exists", async () => null);
     await service.deleteFaculty(id);
     assert.equal(remove.mock.callCount(), 1);
 });

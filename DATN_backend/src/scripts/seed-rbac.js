@@ -1,31 +1,122 @@
+
 const mongoose = require("mongoose");
 const connectDB = require("../config/database");
 
-const Permission = require("../modules/system/models/permission.model");
-const Role = require("../modules/system/models/role.model");
+const Permission = require(
+    "../modules/system/models/permission.model"
+);
+
+const Role = require(
+    "../modules/system/models/role.model"
+);
 
 // =====================================================
 // 1. DANH SACH QUYEN MAC DINH
 // =====================================================
 
 const permissions = [
-    ["users:manage", "Quan ly tai khoan", "users", "manage"],
-    ["roles:manage", "Quan ly vai tro", "roles", "manage"],
-    ["permissions:manage", "Quan ly quyen", "permissions", "manage"],
-    ["curriculum:read", "Xem chuong trinh dao tao", "curriculum", "read"],
-    ["curriculum:write", "Quan ly chuong trinh dao tao", "curriculum", "write"],
-    ["academic:read", "Xem ket qua hoc tap", "academic", "read"],
-    ["academic:write", "Nhap va sua ket qua hoc tap", "academic", "write"],
-    ["attendance:read", "Xem chuyen can", "attendance", "read"],
-    ["attendance:write", "Quan ly chuyen can", "attendance", "write"],
-    ["documents:read", "Xem tai lieu", "documents", "read"],
-    ["documents:write", "Quan ly tai lieu", "documents", "write"],
-    ["analytics:read", "Xem phan tich hoc tap", "analytics", "read"],
-    ["study_plans:read", "Xem ke hoach hoc tap", "study_plans", "read"],
-    ["study_plans:write", "Quan ly ke hoach hoc tap", "study_plans", "write"],
-    ["audit:read", "Xem nhat ky he thong", "audit", "read"],
-    ["self:read", "Xem du lieu ca nhan", "self", "read"],
-    ["self:write", "Cap nhat du lieu ca nhan", "self", "write"]
+    [
+        "users:manage",
+        "Quan ly tai khoan",
+        "users",
+        "manage"
+    ],
+    [
+        "roles:manage",
+        "Quan ly vai tro",
+        "roles",
+        "manage"
+    ],
+    [
+        "permissions:manage",
+        "Quan ly quyen",
+        "permissions",
+        "manage"
+    ],
+    [
+        "curriculum:read",
+        "Xem chuong trinh dao tao",
+        "curriculum",
+        "read"
+    ],
+    [
+        "curriculum:write",
+        "Quan ly chuong trinh dao tao",
+        "curriculum",
+        "write"
+    ],
+    [
+        "academic:read",
+        "Xem ket qua hoc tap",
+        "academic",
+        "read"
+    ],
+    [
+        "academic:write",
+        "Nhap va sua ket qua hoc tap",
+        "academic",
+        "write"
+    ],
+    [
+        "attendance:read",
+        "Xem chuyen can",
+        "attendance",
+        "read"
+    ],
+    [
+        "attendance:write",
+        "Quan ly chuyen can",
+        "attendance",
+        "write"
+    ],
+    [
+        "documents:read",
+        "Xem tai lieu",
+        "documents",
+        "read"
+    ],
+    [
+        "documents:write",
+        "Quan ly tai lieu",
+        "documents",
+        "write"
+    ],
+    [
+        "analytics:read",
+        "Xem phan tich hoc tap",
+        "analytics",
+        "read"
+    ],
+    [
+        "study_plans:read",
+        "Xem ke hoach hoc tap",
+        "study_plans",
+        "read"
+    ],
+    [
+        "study_plans:write",
+        "Quan ly ke hoach hoc tap",
+        "study_plans",
+        "write"
+    ],
+    [
+        "audit:read",
+        "Xem nhat ky he thong",
+        "audit",
+        "read"
+    ],
+    [
+        "self:read",
+        "Xem du lieu ca nhan",
+        "self",
+        "read"
+    ],
+    [
+        "self:write",
+        "Cap nhat du lieu ca nhan",
+        "self",
+        "write"
+    ]
 ].map(([code, name, module, action]) => ({
     code,
     name,
@@ -34,28 +125,46 @@ const permissions = [
     status: "active"
 }));
 
+// =====================================================
+// 2. PHAN QUYEN THEO VAI TRO
+// =====================================================
+
 const rolePermissionCodes = {
-    admin: permissions.map(permission => permission.code),
+
+    // ADMIN: Quan ly toan bo he thong
+
+    admin: permissions.map(
+        permission => permission.code
+    ),
+
+    // ADVISOR: Co van hoc tap
+
     advisor: [
         "curriculum:read",
-        "curriculum:write",
+        "academic:read",
+        "attendance:read",
+        "documents:read",
+        "analytics:read",
+        "study_plans:read",
+        "self:read",
+        "self:write"
+    ],
+
+    // INSTRUCTOR: Giang vien
+
+    instructor: [
+        "curriculum:read",
         "academic:read",
         "academic:write",
         "attendance:read",
         "attendance:write",
         "documents:read",
-        "documents:write",
-        "analytics:read",
-        "study_plans:read"
+        "self:read",
+        "self:write"
     ],
-    instructor: [
-        "curriculum:read",
-        "academic:read",
-        "attendance:read",
-        "attendance:write",
-        "documents:read",
-        "study_plans:read"
-    ],
+
+    // STUDENT: Sinh vien
+
     student: [
         "academic:read",
         "attendance:read",
@@ -66,25 +175,54 @@ const rolePermissionCodes = {
     ]
 };
 
+// =====================================================
+// 3. DANH SACH VAI TRO
+// =====================================================
+
 const roles = [
-    ["admin", "Admin", "Toan quyen he thong"],
-    ["advisor", "Academic Staff", "Nhan vien phong dao tao"],
-    ["instructor", "Lecturer", "Giang vien"],
-    ["student", "Student", "Sinh vien"]
+    [
+        "admin",
+        "Admin",
+        "Quan tri vien he thong"
+    ],
+    [
+        "advisor",
+        "Academic Advisor",
+        "Co van hoc tap"
+    ],
+    [
+        "instructor",
+        "Lecturer",
+        "Giang vien"
+    ],
+    [
+        "student",
+        "Student",
+        "Sinh vien"
+    ]
 ];
 
 // =====================================================
-// 2. TAO HOAC CAP NHAT DU LIEU RBAC
+// 4. TAO HOAC CAP NHAT DU LIEU RBAC
 // =====================================================
 
 const seedRBAC = async () => {
+
     await connectDB();
 
     try {
+
+        // Tao hoac cap nhat danh sach Permission
+
         for (const permission of permissions) {
+
             await Permission.findOneAndUpdate(
-                { code: permission.code },
-                { $set: permission },
+                {
+                    code: permission.code
+                },
+                {
+                    $set: permission
+                },
                 {
                     upsert: true,
                     returnDocument: "after",
@@ -93,9 +231,16 @@ const seedRBAC = async () => {
             );
         }
 
-        const savedPermissions = await Permission.find({
-            code: { $in: permissions.map(permission => permission.code) }
-        }).lean();
+        // Lay danh sach Permission trong MongoDB
+
+        const savedPermissions =
+            await Permission.find({
+                code: {
+                    $in: permissions.map(
+                        permission => permission.code
+                    )
+                }
+            }).lean();
 
         const permissionIdByCode = new Map(
             savedPermissions.map(permission => [
@@ -104,13 +249,45 @@ const seedRBAC = async () => {
             ])
         );
 
-        for (const [code, name, description] of roles) {
-            const permissionIds = rolePermissionCodes[code].map(
-                permissionCode => permissionIdByCode.get(permissionCode)
-            );
+        // Kiem tra day du Permission
+
+        for (const [roleCode, codes] of
+            Object.entries(rolePermissionCodes)) {
+
+            for (const permissionCode of codes) {
+
+                if (
+                    !permissionIdByCode.has(
+                        permissionCode
+                    )
+                ) {
+
+                    throw new Error(
+                        `Missing permission: ${permissionCode} for role ${roleCode}`
+                    );
+                }
+            }
+        }
+
+        // Tao hoac cap nhat Role
+
+        for (
+            const [code, name, description]
+            of roles
+        ) {
+
+            const permissionIds =
+                rolePermissionCodes[code].map(
+                    permissionCode =>
+                        permissionIdByCode.get(
+                            permissionCode
+                        )
+                );
 
             await Role.findOneAndUpdate(
-                { code },
+                {
+                    code
+                },
                 {
                     $set: {
                         name,
@@ -126,15 +303,28 @@ const seedRBAC = async () => {
                     runValidators: true
                 }
             );
+
+            console.log(
+                `[OK] ${code}: ${permissionIds.length} permissions`
+            );
         }
 
-        console.log("RBAC default data seeded successfully");
+        console.log(
+            "RBAC default data seeded successfully"
+        );
+
     } finally {
+
         await mongoose.disconnect();
     }
 };
 
 seedRBAC().catch(error => {
-    console.error("Cannot seed RBAC data:", error.message);
+
+    console.error(
+        "Cannot seed RBAC data:",
+        error.message
+    );
+
     process.exitCode = 1;
 });

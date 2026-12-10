@@ -1,0 +1,5 @@
+.curriculum-allocation-modal,.semester-deployment-modal{max-width:100%;min-width:0;overflow-x:hidden;box-sizing:border-box}
+.curriculum-allocation-modal .table-scroll,.semester-deployment-modal .table-scroll{max-width:100%;min-width:0;overflow-x:auto}
+.curriculum-allocation-modal td input[type=number]{width:110px;min-width:0}
+.semester-deployment-modal .student-create-grid>label,.semester-deployment-modal .student-create-grid select,.semester-deployment-modal .student-create-grid input{min-width:0;max-width:100%}
+.semester-deployment-modal .subject-gpa{overflow-wrap:anywhere}

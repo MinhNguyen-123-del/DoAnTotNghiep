@@ -2,25 +2,25 @@ const SHIFT_CONFIG = {
     1: {
         name: "Ca 1",
         startTime: "07:00",
-        endTime: "10:30"
+        endTime: "09:45"
     },
 
     2: {
         name: "Ca 2",
         startTime: "10:00",
-        endTime: "13:30"
+        endTime: "12:45"
     },
 
     3: {
         name: "Ca 3",
         startTime: "13:00",
-        endTime: "16:30"
+        endTime: "15:45"
     },
 
     4: {
         name: "Ca 4",
         startTime: "15:45",
-        endTime: "19:15"
+        endTime: "18:30"
     }
 };
 

@@ -11,7 +11,7 @@ const createSchedule = async (req, res, next) => {
             req.params.courseClassId,
             req.body,
             {
-                userId: req.user._id || req.user.id,
+                userId: req.user.userId,
                 role: req.user.role
             }
         );
@@ -36,7 +36,7 @@ const getSchedules = async (req, res, next) => {
         const result = await scheduleService.getSchedules(
             req.params.courseClassId,
             {
-                userId: req.user._id || req.user.id,
+                userId: req.user.userId,
                 role: req.user.role
             }
         );
@@ -62,7 +62,7 @@ const updateSchedule = async (req, res, next) => {
             req.params.courseSessionId,
             req.body,
             {
-                userId: req.user._id || req.user.id,
+                userId: req.user.userId,
                 role: req.user.role
             }
         );
@@ -87,7 +87,7 @@ const cancelSchedule = async (req, res, next) => {
         const result = await scheduleService.cancelSchedule(
             req.params.courseSessionId,
             {
-                userId: req.user._id || req.user.id,
+                userId: req.user.userId,
                 role: req.user.role
             }
         );

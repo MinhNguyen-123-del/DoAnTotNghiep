@@ -234,6 +234,8 @@ const searchKnowledge = async (question, options = {}) => {
     const {
         limit = DEFAULT_LIMIT,
         category = null,
+        documentId = null,
+        documentAccess = null,
         candidateLimit = DEFAULT_CANDIDATE_LIMIT,
         cacheTTL = DEFAULT_CACHE_TTL
     } = options;
@@ -278,10 +280,11 @@ const searchKnowledge = async (question, options = {}) => {
     const cacheKey = createCacheKey(normalizedQuestion, {
         limit,
         category,
+        documentId,
         candidateLimit
     });
 
-    const cachedResult = getCache(cacheKey);
+    const cachedResult = documentAccess ? null : getCache(cacheKey);
 
     if (cachedResult) {
         return {
@@ -293,8 +296,12 @@ const searchKnowledge = async (question, options = {}) => {
     // 8.4. Lấy các tài liệu hợp lệ
     const documentQuery = {
         status: "active",
-        processingStatus: "completed"
+        processingStatus: "completed",
+        scope: "public",
+        ...(documentAccess || { courseClass: null })
     };
+
+    if (documentId) documentQuery._id = documentId;
 
     if (category) {
         documentQuery.category = category;

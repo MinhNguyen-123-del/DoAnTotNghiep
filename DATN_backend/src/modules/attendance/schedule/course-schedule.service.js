@@ -1,4 +1,12 @@
 const mongoose = require("mongoose");
+const { notifyEnrolled } = require("../../notifications/course-notification.service");
+
+async function notifySession(session, action) {
+    try {
+        const verb = { created: "đã được xếp", updated: "đã thay đổi", cancelled: "đã bị hủy" }[action];
+        await notifyEnrolled(session.courseClass, { title: "Cập nhật lịch học", message: `Buổi học số ${session.sessionNumber} ${verb}. Xem lịch học để biết chi tiết.`, eventKey: `session:${session._id}:${action}:${new Date(session.updatedAt || session.createdAt).getTime()}`, referenceId: session._id, actionUrl: "#Học kỳ & lịch học" });
+    } catch (error) { console.error("Không gửi được thông báo lịch học:", error.message); }
+}
 
 const CourseClass = require("../models/course-class.model");
 const CourseSession = require("../models/course-session.model");
@@ -6,6 +14,7 @@ const CourseEnrollment = require("../models/course-enrollment.model");
 const Classroom = require("../models/classroom.model");
 
 const { getShiftTime } = require("./schedule.config");
+const courseAccessService = require("../course-access.service");
 
 // =====================================================
 // 1. HAM HO TRO
@@ -33,21 +42,6 @@ const getCourseClass = async (courseClassId) => {
     }
 
     return courseClass;
-};
-
-const ensureAccess = (courseClass, requester) => {
-    if (requester.role === "admin") return;
-
-    if (
-        requester.role !== "instructor" ||
-        !courseClass.instructor ||
-        String(courseClass.instructor) !== String(requester.userId)
-    ) {
-        throw createError(
-            "Ban khong co quyen quan ly lich hoc nay",
-            403
-        );
-    }
 };
 
 // Quy uoc ngay hoc la YYYY-MM-DD theo gio Viet Nam.
@@ -179,15 +173,25 @@ const checkScheduleConflict = async ({
         .populate("courseClass", "instructor classCode")
         .lean();
 
+    const studentIds = await CourseEnrollment.distinct("student", { courseClass: courseClass._id, status: "enrolled" });
+    const otherClasses = await CourseEnrollment.distinct("courseClass", { student: { $in: studentIds }, status: "enrolled" });
+    const sharedClasses = new Set(otherClasses.map(String));
+
     for (const session of sessions) {
         // Du lieu cu chua co gio hoc can duoc
         // bo sung truoc khi kiem tra xung dot.
-        if (!session.startTime || !session.endTime) {
+        const sameClass = String(session.courseClass?._id) === String(courseClass._id);
+        const sameTeacher = courseClass.instructor && session.courseClass?.instructor && String(session.courseClass.instructor) === String(courseClass.instructor);
+        const sameRoom = classroomId && session.classroom && String(session.classroom) === String(classroomId);
+        const sharedStudent = sharedClasses.has(String(session.courseClass?._id));
+        if ((!session.startTime || !session.endTime) && (sameClass || sameTeacher || sameRoom || sharedStudent)) {
             throw createError(
                 "Ton tai buoi hoc cu chua co gio hoc. Can cap nhat du lieu truoc khi xep lich",
                 409
             );
         }
+
+        if (!session.startTime || !session.endTime) continue;
 
         const overlap = hasTimeOverlap(
             startTime,
@@ -197,6 +201,8 @@ const checkScheduleConflict = async ({
         );
 
         if (!overlap) continue;
+
+        if (sharedStudent && !sameClass) throw createError("Sinh vien da co lich hoc trong khung gio nay", 409);
 
         // Trung phong
         if (
@@ -247,7 +253,10 @@ const createSchedule = async (
 ) => {
     const courseClass = await getCourseClass(courseClassId);
 
-    ensureAccess(courseClass, requester);
+    await courseAccessService.ensureCourseClassAccess(
+        courseClass,
+        requester
+    );
 
     if (
         ["completed", "cancelled"].includes(
@@ -298,7 +307,7 @@ const createSchedule = async (
     });
 
     try {
-        return await CourseSession.create({
+        const session = await CourseSession.create({
             courseClass: courseClassId,
             classroom: classroom?._id || null,
             sessionNumber,
@@ -310,6 +319,8 @@ const createSchedule = async (
             status: "scheduled",
             attendanceSyncStatus: "not_required"
         });
+        await notifySession(session, "created");
+        return session;
     } catch (error) {
         if (error.code === 11000) {
             throw createError(
@@ -332,7 +343,10 @@ const getSchedules = async (
 ) => {
     const courseClass = await getCourseClass(courseClassId);
 
-    ensureAccess(courseClass, requester);
+    await courseAccessService.ensureCourseClassAccess(
+        courseClass,
+        requester
+    );
 
     return CourseSession.find({
         courseClass: courseClassId
@@ -371,7 +385,10 @@ const updateSchedule = async (
         session.courseClass
     );
 
-    ensureAccess(courseClass, requester);
+    await courseAccessService.ensureCourseClassAccess(
+        courseClass,
+        requester
+    );
 
     if (
         ["completed", "cancelled"].includes(
@@ -403,7 +420,10 @@ const updateSchedule = async (
         ? Number(data.shift)
         : session.shift;
 
-    const shiftConfig = validateShift(newShift);
+    const configuredShift = validateShift(newShift);
+    const shiftConfig = newShift === session.shift && session.startTime && session.endTime
+        ? { startTime: session.startTime, endTime: session.endTime }
+        : configuredShift;
 
     const newClassroomId =
         data.classroom !== undefined
@@ -440,6 +460,8 @@ const updateSchedule = async (
 
     await session.save();
 
+    await notifySession(session, "updated");
+
     return session;
 };
 
@@ -465,7 +487,10 @@ const cancelSchedule = async (
         session.courseClass
     );
 
-    ensureAccess(courseClass, requester);
+    await courseAccessService.ensureCourseClassAccess(
+        courseClass,
+        requester
+    );
 
     if (
         ["completed", "cancelled"].includes(
@@ -488,6 +513,8 @@ const cancelSchedule = async (
     session.status = "cancelled";
 
     await session.save();
+
+    await notifySession(session, "cancelled");
 
     return session;
 };

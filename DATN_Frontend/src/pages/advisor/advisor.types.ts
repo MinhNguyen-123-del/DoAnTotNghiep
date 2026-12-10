@@ -1,0 +1,4 @@
+export type AdvisorClass = { _id: string; classCode: string; className: string; cohort?: string; major?: { _id?: string; name?: string; majorCode?: string } };
+export type AdvisorProfile = { email: string; faculty?: { name?: string; facultyCode?: string }; summary: { totalStudents: number; totalClasses: number; studyingStudents: number } };
+export type AdvisorStudent = { _id: string; studentCode: string; fullName: string; cohort?: string; admissionYear?: number; academicStatus?: string; administrativeClass?: string; classCode?: string; className?: string; faculty?: { code?: string; name?: string }; major?: { code?: string; name?: string } };
+export const statuses: Record<string,string> = { studying:'Đang học', reserved:'Bảo lưu', graduated:'Đã tốt nghiệp', suspended:'Đình chỉ', withdrawn:'Thôi học' };

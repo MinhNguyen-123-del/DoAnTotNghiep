@@ -32,6 +32,19 @@ shift: {
             required: true
         },
 
+        // Gio hoc theo dinh dang 24 gio HH:mm; null cho du lieu cu.
+        startTime: {
+            type: String,
+            default: null,
+            match: /^([01]\d|2[0-3]):[0-5]\d$/
+        },
+
+        endTime: {
+            type: String,
+            default: null,
+            match: /^([01]\d|2[0-3]):[0-5]\d$/
+        },
+
         status: {
             type: String,
             enum: ["scheduled", "completed", "cancelled"],

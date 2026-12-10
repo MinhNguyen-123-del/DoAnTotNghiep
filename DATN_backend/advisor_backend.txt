@@ -1,0 +1,2335 @@
+﻿
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\middlewares\permission.middleware.js ==========
+const Role = require("../modules/system/models/role.model");
+// Register Permission with Mongoose before Role.populate("permissions").
+require("../modules/system/models/permission.model");
+
+// =====================================================
+// KIEM TRA QUYEN DONG THEO RBAC
+// =====================================================
+
+const requirePermission = (...requiredPermissions) => {
+    return async (req, res, next) => {
+        try {
+            if (!req.user?.userId || !req.user?.role) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Vui long dang nhap de tiep tuc"
+                });
+            }
+
+            const role = await Role.findOne({
+                code: req.user.role,
+                status: "active"
+            })
+                .populate({
+                    path: "permissions",
+                    match: { status: "active" },
+                    select: "code"
+                })
+                .lean();
+
+            if (!role) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Role chua duoc cau hinh trong RBAC"
+                });
+            }
+
+            const grantedPermissions = new Set(
+                role.permissions
+                    .filter(Boolean)
+                    .map(permission => permission.code)
+            );
+
+            const isAllowed = requiredPermissions.every(
+                permission => grantedPermissions.has(permission)
+            );
+
+            if (!isAllowed) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Ban khong co quyen thuc hien chuc nang nay"
+                });
+            }
+
+            req.permissions = grantedPermissions;
+            next();
+        } catch (error) {
+            next(error);
+        }
+    };
+};
+
+module.exports = {
+    requirePermission
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\middlewares\role.middleware.js ==========
+
+const authorize = (...allowedRoles) => {
+    return (req, res, next) => {
+        // Kiểm tra đăng nhập
+        if (!req.user) {
+            return res.status(401).json({
+                success: false,
+                message: "Vui lòng đăng nhập để tiếp tục."
+            });
+        }
+
+        // Kiểm tra quyền
+        if (!allowedRoles.includes(req.user.role)) {
+            return res.status(403).json({
+                success: false,
+                message: "Bạn không có quyền thực hiện chức năng này."
+            });
+        }
+
+        next();
+    };
+};
+
+module.exports = {
+    authorize
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\middlewares\student-access.middleware.js ==========
+const mongoose = require("mongoose");
+const StudentProfile = require("../modules/students/student-profile.model");
+const AdministrativeClass = require(
+    "../modules/administrative-class/administrative-class.model"
+);
+const CourseEnrollment = require(
+    "../modules/attendance/models/course-enrollment.model"
+);
+const CourseClass = require(
+    "../modules/attendance/models/course-class.model"
+);
+
+// =====================================================
+// KIEM TRA PHAM VI TRUY CAP HO SO SINH VIEN
+// =====================================================
+
+const checkStudentAccess = (options = {}) => {
+    const source = options.source || "params";
+    const field = options.field || "studentId";
+
+    return async (req, res, next) => {
+        try {
+            const studentId = req[source]?.[field];
+
+            if (!studentId) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Thieu Student ID"
+                });
+            }
+
+            if (!mongoose.isValidObjectId(studentId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Student ID khong hop le"
+                });
+            }
+
+            const student = await StudentProfile.findById(studentId)
+                .select("user administrativeClass");
+
+            if (!student) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Khong tim thay ho so sinh vien"
+                });
+            }
+
+            // Admin co quyen truy cap toan bo du lieu.
+            if (req.user.role === "admin") {
+                req.targetStudent = student;
+                return next();
+            }
+
+            // Sinh vien chi duoc xem ho so cua chinh minh.
+            if (
+                req.user.role === "student" &&
+                String(student.user) === String(req.user.userId)
+            ) {
+                req.targetStudent = student;
+                return next();
+            }
+
+            // Advisor chi truy cap sinh vien cua lop hanh chinh duoc phan cong.
+            if (
+                req.user.role === "advisor" &&
+                student.administrativeClass
+            ) {
+                const administrativeClass = await AdministrativeClass.findOne({
+                    _id: student.administrativeClass,
+                    homeroomTeacher: req.user.userId,
+                    status: "active"
+                }).select("_id");
+
+                if (administrativeClass) {
+                    req.targetStudent = student;
+                    return next();
+                }
+            }
+
+            // Lecturer chi truy cap sinh vien trong lop hoc phan minh phu trach.
+            if (req.user.role === "instructor") {
+                const enrollments = await CourseEnrollment.find({
+                    student: student._id,
+                    status: "enrolled"
+                }).select("courseClass");
+
+                const courseClassIds = enrollments.map(
+                    enrollment => enrollment.courseClass
+                );
+
+                if (courseClassIds.length > 0) {
+                    const assignedCourseClass = await CourseClass.exists({
+                        _id: { $in: courseClassIds },
+                        instructor: req.user.userId,
+                        status: { $ne: "cancelled" }
+                    });
+
+                    if (assignedCourseClass) {
+                        req.targetStudent = student;
+                        return next();
+                    }
+                }
+            }
+
+            return res.status(403).json({
+                success: false,
+                message: "Ban khong co quyen truy cap ho so sinh vien nay"
+            });
+        } catch (error) {
+            next(error);
+        }
+    };
+};
+
+module.exports = {
+    checkStudentAccess
+};
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class-student.controller.js ==========
+const service = require(
+    "./administrative-class-student.service"
+);
+
+const addStudent = async (req, res, next) => {
+    try {
+        const result = await service.addStudentToClass(
+            req.params.id,
+            req.body.studentId
+        );
+
+        res.status(200).json({
+            success: true,
+            message: "Them sinh vien vao lop thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getStudents = async (req, res, next) => {
+    try {
+        const result = await service.getStudentsByClass(
+            req.params.id
+        );
+
+        res.json({
+            success: true,
+            total: result.length,
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const transferStudent = async (req, res, next) => {
+    try {
+        const result = await service.transferStudent(
+            req.params.studentId,
+            req.body.targetClassId
+        );
+
+        res.json({
+            success: true,
+            message: "Chuyen lop thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const removeStudent = async (req, res, next) => {
+    try {
+        const result = await service.removeStudentFromClass(
+            req.params.id,
+            req.params.studentId
+        );
+
+        res.json({
+            success: true,
+            message: "Go sinh vien khoi lop thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getCourseClasses = async (req, res, next) => {
+    try {
+        const result =
+            await service.getCourseClassesByAdministrativeClass(
+                req.params.id
+            );
+
+        res.json({
+            success: true,
+            total: result.length,
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    addStudent,
+    getStudents,
+    transferStudent,
+    removeStudent,
+    getCourseClasses
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class-student.routes.js ==========
+const express = require("express");
+
+const router = express.Router();
+
+const authenticate = require(
+    "../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../middlewares/role.middleware"
+);
+
+const controller = require(
+    "./administrative-class-student.controller"
+);
+
+// ==========================================
+// XAC THUC VA PHAN QUYEN
+// ==========================================
+
+// Bat buoc dang nhap
+router.use(authenticate);
+
+// Chi admin duoc quan ly sinh vien trong lop
+router.use(authorize("admin"));
+
+// ==========================================
+// 1. THEM SINH VIEN VAO LOP
+// POST /api/administrative-classes/:id/students
+// ==========================================
+
+router.post(
+    "/:id/students",
+    controller.addStudent
+);
+
+// ==========================================
+// 2. DANH SACH SINH VIEN TRONG LOP
+// GET /api/administrative-classes/:id/students
+// ==========================================
+
+router.get(
+    "/:id/students",
+    controller.getStudents
+);
+
+// ==========================================
+// 3. CHUYEN LOP
+// PATCH /api/administrative-classes/students/:studentId/transfer
+// ==========================================
+
+router.patch(
+    "/students/:studentId/transfer",
+    controller.transferStudent
+);
+
+// ==========================================
+// 4. GO SINH VIEN KHOI LOP
+// DELETE /api/administrative-classes/:id/students/:studentId
+// ==========================================
+
+router.delete(
+    "/:id/students/:studentId",
+    controller.removeStudent
+);
+
+// ==========================================
+// 5. LAY DANH SACH LOP HOC PHAN
+// GET /api/administrative-classes/:id/course-classes
+// ==========================================
+
+router.get(
+    "/:id/course-classes",
+    controller.getCourseClasses
+);
+
+module.exports = router;
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class-student.service.js ==========
+const mongoose = require("mongoose");
+
+const AdministrativeClass = require(
+    "./administrative-class.model"
+);
+
+const Major = mongoose.model("Major");
+const StudentProfile = mongoose.model("StudentProfile");
+const CourseClass = mongoose.model("CourseClass");
+const CourseEnrollment = mongoose.model("CourseEnrollment");
+
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+const validateId = (id, name = "ID") => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError(`${name} khong hop le`);
+    }
+};
+
+const getClassAndMajor = async (classId) => {
+    validateId(classId, "Class ID");
+
+    const administrativeClass =
+        await AdministrativeClass.findById(classId);
+
+    if (!administrativeClass) {
+        throw createError("Khong tim thay lop hanh chinh", 404);
+    }
+
+    const major = await Major.findById(
+        administrativeClass.major
+    );
+
+    if (!major) {
+        throw createError("Nganh dao tao khong ton tai", 404);
+    }
+
+    return { administrativeClass, major };
+};
+
+const validateStudentForClass = (
+    student,
+    administrativeClass,
+    major
+) => {
+    if (administrativeClass.status !== "active") {
+        throw createError(
+            "Lop hanh chinh khong hoat dong",
+            422
+        );
+    }
+
+    if (major.status !== "active") {
+        throw createError(
+            "Nganh dao tao khong hoat dong",
+            422
+        );
+    }
+
+    if (student.academicStatus !== "studying") {
+        throw createError(
+            "Sinh vien khong o trang thai dang hoc",
+            422
+        );
+    }
+
+    const studentMajorCode = String(
+        student.major?.code || ""
+    ).trim().toUpperCase();
+
+    if (studentMajorCode !== major.majorCode) {
+        throw createError(
+            "Sinh vien khong thuoc nganh cua lop",
+            422
+        );
+    }
+
+    if (
+        String(student.cohort).trim() !==
+        String(administrativeClass.cohort).trim()
+    ) {
+        throw createError(
+            "Sinh vien khong cung khoa voi lop",
+            422
+        );
+    }
+};
+
+// =====================================================
+// 1. THEM SINH VIEN VAO LOP
+// =====================================================
+
+const addStudentToClass = async (classId, studentId) => {
+    validateId(studentId, "Student ID");
+
+    const { administrativeClass, major } =
+        await getClassAndMajor(classId);
+
+    const student = await StudentProfile.findById(studentId);
+
+    if (!student) {
+        throw createError("Khong tim thay sinh vien", 404);
+    }
+
+    validateStudentForClass(
+        student,
+        administrativeClass,
+        major
+    );
+
+    if (student.administrativeClass) {
+        if (
+            String(student.administrativeClass) ===
+            String(administrativeClass._id)
+        ) {
+            throw createError(
+                "Sinh vien da thuoc lop nay",
+                409
+            );
+        }
+
+        throw createError(
+            "Sinh vien da thuoc lop khac. Hay su dung chuc nang chuyen lop",
+            409
+        );
+    }
+
+    const result = await StudentProfile.findOneAndUpdate(
+        {
+            _id: studentId,
+            administrativeClass: null
+        },
+        {
+            $set: {
+                administrativeClass: administrativeClass._id
+            }
+        },
+        {
+            new: true,
+            runValidators: true
+        }
+    );
+
+    if (!result) {
+        throw createError(
+            "Sinh vien da duoc phan vao lop boi yeu cau khac",
+            409
+        );
+    }
+
+    return result;
+};
+
+// =====================================================
+// 2. DANH SACH SINH VIEN TRONG LOP
+// =====================================================
+
+const getStudentsByClass = async (classId) => {
+    await getClassAndMajor(classId);
+
+    return StudentProfile.find({
+        administrativeClass: classId
+    })
+        .select(
+            "studentCode fullName gender cohort major academicStatus administrativeClass"
+        )
+        .sort({ studentCode: 1 })
+        .lean();
+};
+
+// =====================================================
+// 3. CHUYEN LOP
+// =====================================================
+
+const transferStudent = async (
+    studentId,
+    targetClassId
+) => {
+    validateId(studentId, "Student ID");
+
+    const { administrativeClass, major } =
+        await getClassAndMajor(targetClassId);
+
+    const student = await StudentProfile.findById(studentId);
+
+    if (!student) {
+        throw createError("Khong tim thay sinh vien", 404);
+    }
+
+    validateStudentForClass(
+        student,
+        administrativeClass,
+        major
+    );
+
+    if (
+        String(student.administrativeClass || "") ===
+        String(targetClassId)
+    ) {
+        throw createError(
+            "Sinh vien da thuoc lop dich",
+            409
+        );
+    }
+
+    // Khong cho chuyen lop khi sinh vien con
+    // dang ky lop hoc phan cua lop cu.
+    const enrollments = await CourseEnrollment.find({
+        student: studentId,
+        status: "enrolled"
+    }).select("courseClass");
+
+    if (enrollments.length > 0) {
+        const courseClassIds = enrollments.map(
+            (item) => item.courseClass
+        );
+
+        const conflictingCount =
+            await CourseClass.countDocuments({
+                _id: { $in: courseClassIds },
+                $or: [
+                    { administrativeClass: { $ne: administrativeClass._id } },
+                    { administrativeClass: null }
+                ]
+            });
+
+        if (conflictingCount > 0) {
+            throw createError(
+                "Sinh vien con dang ky hoc phan cua lop khac. Can xu ly dang ky hoc phan truoc khi chuyen lop",
+                409
+            );
+        }
+    }
+
+    const result = await StudentProfile.findOneAndUpdate(
+        {
+            _id: studentId,
+            administrativeClass: student.administrativeClass || null
+        },
+        {
+            $set: {
+                administrativeClass: administrativeClass._id
+            }
+        },
+        {
+            new: true,
+            runValidators: true
+        }
+    );
+
+    if (!result) {
+        throw createError(
+            "Thong tin lop cua sinh vien da thay doi. Vui long thu lai",
+            409
+        );
+    }
+
+    return result;
+};
+
+// =====================================================
+// 4. GO SINH VIEN KHOI LOP
+// =====================================================
+
+const removeStudentFromClass = async (
+    classId,
+    studentId
+) => {
+    validateId(classId, "Class ID");
+    validateId(studentId, "Student ID");
+
+    await getClassAndMajor(classId);
+
+    const student = await StudentProfile.findById(studentId);
+
+    if (!student) {
+        throw createError("Khong tim thay sinh vien", 404);
+    }
+
+    if (
+        String(student.administrativeClass || "") !==
+        String(classId)
+    ) {
+        throw createError(
+            "Sinh vien khong thuoc lop nay",
+            409
+        );
+    }
+
+    const enrollments = await CourseEnrollment.find({
+        student: studentId,
+        status: "enrolled"
+    }).select("courseClass");
+
+    if (enrollments.length > 0) {
+        const courseClassIds = enrollments.map(
+            (item) => item.courseClass
+        );
+
+        const activeCount = await CourseClass.countDocuments({
+            _id: { $in: courseClassIds },
+            status: { $in: ["planned", "ongoing"] }
+        });
+
+        if (activeCount > 0) {
+            throw createError(
+                "Sinh vien con dang ky hoc phan chua ket thuc",
+                409
+            );
+        }
+    }
+
+    const result = await StudentProfile.findOneAndUpdate(
+        {
+            _id: studentId,
+            administrativeClass: classId
+        },
+        {
+            $set: { administrativeClass: null }
+        },
+        {
+            new: true,
+            runValidators: true
+        }
+    );
+
+    if (!result) {
+        throw createError(
+            "Thong tin lop da thay doi",
+            409
+        );
+    }
+
+    return result;
+};
+
+// =====================================================
+// 5. DANH SACH LOP HOC PHAN
+// =====================================================
+
+const getCourseClassesByAdministrativeClass = async (
+    classId
+) => {
+    await getClassAndMajor(classId);
+
+    return CourseClass.find({
+        administrativeClass: classId
+    })
+        .populate("subject")
+        .populate("semester")
+        .populate("instructor", "fullName email")
+        .sort({ createdAt: -1 })
+        .lean();
+};
+
+module.exports = {
+    addStudentToClass,
+    getStudentsByClass,
+    transferStudent,
+    removeStudentFromClass,
+    getCourseClassesByAdministrativeClass
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class.controller.js ==========
+const service = require(
+    "./administrative-class.service"
+);
+
+// =====================================================
+// 1. TAO LOP HANH CHINH
+// POST /api/administrative-classes
+// =====================================================
+
+const createAdministrativeClass = async (
+    req,
+    res,
+    next
+) => {
+    try {
+        const result =
+            await service.createAdministrativeClass(
+                req.body
+            );
+
+        return res.status(201).json({
+            success: true,
+            message: "Tao lop hanh chinh thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 2. LAY DANH SACH LOP HANH CHINH
+// GET /api/administrative-classes
+// =====================================================
+
+const getAdministrativeClasses = async (
+    req,
+    res,
+    next
+) => {
+    try {
+        const result =
+            await service.getAdministrativeClasses(
+                req.query
+            );
+
+        return res.status(200).json({
+            success: true,
+            total: result.length,
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 3. LAY CHI TIET LOP HANH CHINH
+// GET /api/administrative-classes/:id
+// =====================================================
+
+const getAdministrativeClassById = async (
+    req,
+    res,
+    next
+) => {
+    try {
+        const result =
+            await service.getAdministrativeClassById(
+                req.params.id
+            );
+
+        return res.status(200).json({
+            success: true,
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 4. CAP NHAT LOP HANH CHINH
+// PATCH /api/administrative-classes/:id
+// =====================================================
+
+const updateAdministrativeClass = async (
+    req,
+    res,
+    next
+) => {
+    try {
+        const result =
+            await service.updateAdministrativeClass(
+                req.params.id,
+                req.body
+            );
+
+        return res.status(200).json({
+            success: true,
+            message: "Cap nhat lop hanh chinh thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// =====================================================
+// 5. NGUNG HOAT DONG LOP
+// PATCH /api/administrative-classes/:id/deactivate
+// =====================================================
+
+const deactivateAdministrativeClass = async (
+    req,
+    res,
+    next
+) => {
+    try {
+        const result =
+            await service.deactivateAdministrativeClass(
+                req.params.id
+            );
+
+        return res.status(200).json({
+            success: true,
+            message: "Ngung hoat dong lop thanh cong",
+            data: result
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    createAdministrativeClass,
+    getAdministrativeClasses,
+    getAdministrativeClassById,
+    updateAdministrativeClass,
+    deactivateAdministrativeClass
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class.model.js ==========
+const mongoose = require("mongoose");
+
+const administrativeClassSchema = new mongoose.Schema(
+    {
+        // Ma lop duy nhat: CNTT-K18-01, KT-K18-01...
+        classCode: {
+            type: String,
+            required: true,
+            unique: true,
+            uppercase: true,
+            trim: true
+        },
+
+        // Ten lop: CNTT1, CNTT2, KT1...
+        className: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        // Nganh dao tao
+        major: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Major",
+            required: true
+        },
+
+        // Khoa tuyen sinh: K18, K19...
+        cohort: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        // Giang vien chu nhiem
+        homeroomTeacher: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        // Trang thai lop
+        status: {
+            type: String,
+            enum: ["active", "inactive"],
+            default: "active"
+        },
+
+        // Ghi chu
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+// Tim lop theo nganh va khoa
+administrativeClassSchema.index({
+    major: 1,
+    cohort: 1
+});
+
+// Tim lop theo trang thai
+administrativeClassSchema.index({
+    status: 1
+});
+
+module.exports = mongoose.model(
+    "AdministrativeClass",
+    administrativeClassSchema
+);
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class.routes.js ==========
+const express = require("express");
+
+const router = express.Router();
+
+const authenticate = require(
+    "../../middlewares/auth.middleware"
+);
+
+const { authorize } = require(
+    "../../middlewares/role.middleware"
+);
+
+const controller = require(
+    "./administrative-class.controller"
+);
+
+// ==========================================
+// XAC THUC VA PHAN QUYEN
+// ==========================================
+
+// Bat buoc dang nhap
+router.use(authenticate);
+
+// Chi admin duoc quan ly lop hanh chinh
+router.use(authorize("admin"));
+
+// ==========================================
+// 1. TAO LOP HANH CHINH
+// POST /api/administrative-classes
+// ==========================================
+
+router.post(
+    "/",
+    controller.createAdministrativeClass
+);
+
+// ==========================================
+// 2. LAY DANH SACH LOP HANH CHINH
+// GET /api/administrative-classes
+// ==========================================
+
+router.get(
+    "/",
+    controller.getAdministrativeClasses
+);
+
+// ==========================================
+// 3. LAY CHI TIET LOP
+// GET /api/administrative-classes/:id
+// ==========================================
+
+router.get(
+    "/:id",
+    controller.getAdministrativeClassById
+);
+
+// ==========================================
+// 4. CAP NHAT LOP
+// PATCH /api/administrative-classes/:id
+// ==========================================
+
+router.patch(
+    "/:id",
+    controller.updateAdministrativeClass
+);
+
+// ==========================================
+// 5. NGUNG HOAT DONG LOP
+// PATCH /api/administrative-classes/:id/deactivate
+// ==========================================
+
+router.patch(
+    "/:id/deactivate",
+    controller.deactivateAdministrativeClass
+);
+
+module.exports = router;
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\administrative-class\administrative-class.service.js ==========
+const mongoose = require("mongoose");
+
+const AdministrativeClass = require(
+    "./administrative-class.model"
+);
+
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+// =====================================================
+// HAM HO TRO
+// =====================================================
+
+const validateId = (id, fieldName = "ID") => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError(`${fieldName} khong hop le`);
+    }
+};
+
+const normalizeCode = (value) => {
+    return String(value || "")
+        .trim()
+        .toUpperCase();
+};
+
+// =====================================================
+// 1. TAO LOP HANH CHINH
+// =====================================================
+
+const createAdministrativeClass = async (data) => {
+    if (!data || typeof data !== "object") {
+        throw createError("Du lieu khong hop le");
+    }
+
+    const classCode = normalizeCode(data.classCode);
+    const className = String(data.className || "").trim();
+    const cohort = String(data.cohort || "").trim();
+
+    if (!classCode || !className || !cohort || !data.major) {
+        throw createError(
+            "Vui long nhap day du ma lop, ten lop, nganh va khoa"
+        );
+    }
+
+    validateId(data.major, "Major ID");
+
+    if (data.homeroomTeacher) {
+        validateId(
+            data.homeroomTeacher,
+            "Homeroom teacher ID"
+        );
+    }
+
+    // Kiem tra nganh co ton tai va dang hoat dong
+    const Major = mongoose.model("Major");
+
+    const major = await Major.findById(data.major);
+
+    if (!major) {
+        throw createError(
+            "Khong tim thay nganh dao tao",
+            404
+        );
+    }
+
+    if (major.status !== "active") {
+        throw createError(
+            "Nganh dao tao khong hoat dong",
+            422
+        );
+    }
+
+    // Kiem tra ma lop trung
+    const existingClass = await AdministrativeClass.findOne({
+        classCode
+    });
+
+    if (existingClass) {
+        throw createError(
+            "Ma lop da ton tai",
+            409
+        );
+    }
+
+    // Kiem tra giang vien chu nhiem neu co
+    if (data.homeroomTeacher) {
+        const User = mongoose.model("User");
+
+        const teacher = await User.findById(
+            data.homeroomTeacher
+        );
+
+        if (!teacher) {
+            throw createError(
+                "Khong tim thay giang vien chu nhiem",
+                404
+            );
+        }
+    }
+
+    try {
+        const result = await AdministrativeClass.create({
+            classCode,
+            className,
+            major: data.major,
+            cohort,
+            homeroomTeacher: data.homeroomTeacher || null,
+            note: data.note || ""
+        });
+
+        return result;
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Ma lop da ton tai",
+                409
+            );
+        }
+
+        throw error;
+    }
+};
+
+// =====================================================
+// 2. LAY DANH SACH LOP HANH CHINH
+// =====================================================
+
+const getAdministrativeClasses = async (query = {}) => {
+    const filter = {};
+
+    if (query.major) {
+        validateId(query.major, "Major ID");
+        filter.major = query.major;
+    }
+
+    if (query.cohort) {
+        filter.cohort = query.cohort;
+    }
+
+    if (query.status) {
+        if (!["active", "inactive"].includes(query.status)) {
+            throw createError(
+                "Trang thai lop khong hop le"
+            );
+        }
+
+        filter.status = query.status;
+    }
+
+    const classes = await AdministrativeClass.find(filter)
+        .populate(
+            "major",
+            "majorCode name faculty status"
+        )
+        .populate(
+            "homeroomTeacher",
+            "fullName email role"
+        )
+        .sort({
+            cohort: -1,
+            classCode: 1
+        })
+        .lean();
+
+    return classes;
+};
+
+// =====================================================
+// 3. LAY CHI TIET LOP HANH CHINH
+// =====================================================
+
+const getAdministrativeClassById = async (id) => {
+    validateId(id, "Class ID");
+
+    const administrativeClass =
+        await AdministrativeClass.findById(id)
+            .populate(
+                "major",
+                "majorCode name faculty status"
+            )
+            .populate(
+                "homeroomTeacher",
+                "fullName email role"
+            );
+
+    if (!administrativeClass) {
+        throw createError(
+            "Khong tim thay lop hanh chinh",
+            404
+        );
+    }
+
+    return administrativeClass;
+};
+
+// =====================================================
+// 4. CAP NHAT LOP HANH CHINH
+// =====================================================
+
+const updateAdministrativeClass = async (id, data) => {
+    validateId(id, "Class ID");
+
+    if (!data || typeof data !== "object") {
+        throw createError("Du lieu cap nhat khong hop le");
+    }
+
+    const administrativeClass =
+        await AdministrativeClass.findById(id);
+
+    if (!administrativeClass) {
+        throw createError(
+            "Khong tim thay lop hanh chinh",
+            404
+        );
+    }
+
+    // Khong cho phep doi ma lop, nganh, khoa
+    // de tranh anh huong sinh vien da duoc phan lop.
+
+    if (data.className !== undefined) {
+        const className = String(data.className).trim();
+
+        if (!className) {
+            throw createError(
+                "Ten lop khong duoc de trong"
+            );
+        }
+
+        administrativeClass.className = className;
+    }
+
+    if (data.homeroomTeacher !== undefined) {
+        if (data.homeroomTeacher === null) {
+            administrativeClass.homeroomTeacher = null;
+        } else {
+            validateId(
+                data.homeroomTeacher,
+                "Homeroom teacher ID"
+            );
+
+            const User = mongoose.model("User");
+
+            const teacher = await User.findById(
+                data.homeroomTeacher
+            );
+
+            if (!teacher) {
+                throw createError(
+                    "Khong tim thay giang vien chu nhiem",
+                    404
+                );
+            }
+
+            administrativeClass.homeroomTeacher =
+                data.homeroomTeacher;
+        }
+    }
+
+    if (data.note !== undefined) {
+        administrativeClass.note = String(data.note);
+    }
+
+    await administrativeClass.save();
+
+    return administrativeClass;
+};
+
+// =====================================================
+// 5. NGUNG HOAT DONG LOP HANH CHINH
+// =====================================================
+
+const deactivateAdministrativeClass = async (id) => {
+    validateId(id, "Class ID");
+
+    const administrativeClass =
+        await AdministrativeClass.findById(id);
+
+    if (!administrativeClass) {
+        throw createError(
+            "Khong tim thay lop hanh chinh",
+            404
+        );
+    }
+
+    // Khong cho ngung hoat dong neu con sinh vien
+    const StudentProfile = mongoose.model("StudentProfile");
+
+    const studentCount =
+        await StudentProfile.countDocuments({
+            administrativeClass: id,
+            academicStatus: "studying"
+        });
+
+    if (studentCount > 0) {
+        throw createError(
+            `Lop con ${studentCount} sinh vien dang hoc. Khong the ngung hoat dong`,
+            409
+        );
+    }
+
+    // Khong cho ngung hoat dong neu con hoc phan
+    // chua ket thuc.
+    const CourseClass = mongoose.model("CourseClass");
+
+    const activeCourseCount =
+        await CourseClass.countDocuments({
+            administrativeClass: id,
+            status: {
+                $in: ["planned", "ongoing"]
+            }
+        });
+
+    if (activeCourseCount > 0) {
+        throw createError(
+            `Lop con ${activeCourseCount} hoc phan chua ket thuc`,
+            409
+        );
+    }
+
+    administrativeClass.status = "inactive";
+
+    await administrativeClass.save();
+
+    return administrativeClass;
+};
+
+module.exports = {
+    createAdministrativeClass,
+    getAdministrativeClasses,
+    getAdministrativeClassById,
+    updateAdministrativeClass,
+    deactivateAdministrativeClass
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\classroom.controller.js ==========
+const classroomService = require("./classroom.service");
+
+const createClassroom = async (req, res, next) => {
+    try {
+        const classroom = await classroomService.createClassroom(
+            req.body
+        );
+
+        return res.status(201).json({
+            success: true,
+            message: "Tao phong hoc thanh cong",
+            data: classroom
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getClassrooms = async (req, res, next) => {
+    try {
+        const classrooms = await classroomService.getClassrooms(
+            req.query
+        );
+
+        return res.status(200).json({
+            success: true,
+            total: classrooms.length,
+            data: classrooms
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getClassroomById = async (req, res, next) => {
+    try {
+        const classroom = await classroomService.getClassroomById(
+            req.params.classroomId
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: classroom
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const updateClassroom = async (req, res, next) => {
+    try {
+        const classroom = await classroomService.updateClassroom(
+            req.params.classroomId,
+            req.body
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Cap nhat phong hoc thanh cong",
+            data: classroom
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const deactivateClassroom = async (req, res, next) => {
+    try {
+        const classroom =
+            await classroomService.deactivateClassroom(
+                req.params.classroomId
+            );
+
+        return res.status(200).json({
+            success: true,
+            message: "Da ngung su dung phong hoc",
+            data: classroom
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    createClassroom,
+    getClassrooms,
+    getClassroomById,
+    updateClassroom,
+    deactivateClassroom
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\classroom.routes.js ==========
+const express = require("express");
+
+const authenticate = require("../../middlewares/auth.middleware");
+const { authorize } = require("../../middlewares/role.middleware");
+
+const controller = require("./classroom.controller");
+
+const router = express.Router();
+
+router.use(authenticate);
+
+// Xem danh sach phong hoc
+router.get(
+    "/",
+    authorize("admin", "instructor", "student"),
+    controller.getClassrooms
+);
+
+// Xem chi tiet phong hoc
+router.get(
+    "/:classroomId",
+    authorize("admin", "instructor", "student"),
+    controller.getClassroomById
+);
+
+// Admin tao phong hoc
+router.post(
+    "/",
+    authorize("admin"),
+    controller.createClassroom
+);
+
+// Admin cap nhat phong hoc
+router.patch(
+    "/:classroomId",
+    authorize("admin"),
+    controller.updateClassroom
+);
+
+// Admin ngung su dung phong hoc
+router.patch(
+    "/:classroomId/deactivate",
+    authorize("admin"),
+    controller.deactivateClassroom
+);
+
+module.exports = router;
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\classroom.service.js ==========
+const mongoose = require("mongoose");
+
+const Classroom = require("./models/classroom.model");
+const CourseSession = require("./models/course-session.model");
+
+const createError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+const validateId = (id) => {
+    if (!mongoose.isValidObjectId(id)) {
+        throw createError("ID phong hoc khong hop le");
+    }
+};
+
+const validateRoomData = (data, isUpdate = false) => {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw createError("Du lieu phong hoc khong hop le");
+    }
+
+    if (
+        data.roomCode !== undefined &&
+        (
+            typeof data.roomCode !== "string" ||
+            !data.roomCode.trim()
+        )
+    ) {
+        throw createError("Ma phong hoc khong hop le");
+    }
+
+    if (
+        data.building !== undefined &&
+        (
+            typeof data.building !== "string" ||
+            !data.building.trim()
+        )
+    ) {
+        throw createError("Toa nha khong hop le");
+    }
+
+    if (
+        !isUpdate &&
+        (!data.roomCode || !data.building)
+    ) {
+        throw createError("Ma phong va toa nha la bat buoc");
+    }
+
+    if (
+        data.capacity !== undefined &&
+        (
+            !Number.isInteger(data.capacity) ||
+            data.capacity < 1
+        )
+    ) {
+        throw createError("Suc chua phai la so nguyen duong");
+    }
+
+    if (!isUpdate && data.capacity === undefined) {
+        throw createError("Suc chua la bat buoc");
+    }
+
+    if (
+        data.status !== undefined &&
+        !["available", "maintenance", "inactive"].includes(
+            data.status
+        )
+    ) {
+        throw createError("Trang thai phong hoc khong hop le");
+    }
+
+    if (
+        data.note !== undefined &&
+        typeof data.note !== "string"
+    ) {
+        throw createError("Ghi chu phai la chuoi");
+    }
+};
+
+// =====================================================
+// TAO PHONG HOC
+// =====================================================
+
+const createClassroom = async (data) => {
+    validateRoomData(data);
+
+    try {
+        return await Classroom.create({
+            roomCode: data.roomCode.trim().toUpperCase(),
+            building: data.building.trim(),
+            capacity: data.capacity,
+            status: data.status || "available",
+            note: data.note || ""
+        });
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Ma phong hoc da ton tai",
+                409
+            );
+        }
+
+        throw error;
+    }
+};
+
+// =====================================================
+// XEM DANH SACH PHONG HOC
+// =====================================================
+
+const getClassrooms = async (filters = {}) => {
+    const query = {};
+
+    if (filters.status) {
+        if (
+            !["available", "maintenance", "inactive"].includes(
+                filters.status
+            )
+        ) {
+            throw createError("Trang thai loc khong hop le");
+        }
+
+        query.status = filters.status;
+    }
+
+    if (filters.building) {
+        query.building = filters.building;
+    }
+
+    return Classroom.find(query)
+        .sort({ building: 1, roomCode: 1 })
+        .lean();
+};
+
+// =====================================================
+// XEM CHI TIET PHONG HOC
+// =====================================================
+
+const getClassroomById = async (classroomId) => {
+    validateId(classroomId);
+
+    const classroom = await Classroom.findById(classroomId).lean();
+
+    if (!classroom) {
+        throw createError("Khong tim thay phong hoc", 404);
+    }
+
+    return classroom;
+};
+
+// =====================================================
+// CAP NHAT PHONG HOC
+// =====================================================
+
+const updateClassroom = async (classroomId, data) => {
+    validateId(classroomId);
+    validateRoomData(data, true);
+
+    const allowedFields = [
+        "roomCode",
+        "building",
+        "capacity",
+        "status",
+        "note"
+    ];
+
+    const updateData = {};
+
+    for (const field of allowedFields) {
+        if (data[field] !== undefined) {
+            updateData[field] = data[field];
+        }
+    }
+
+    if (Object.keys(updateData).length === 0) {
+        throw createError("Khong co du lieu can cap nhat");
+    }
+
+    if (updateData.roomCode) {
+        updateData.roomCode =
+            updateData.roomCode.trim().toUpperCase();
+    }
+
+    if (updateData.building) {
+        updateData.building = updateData.building.trim();
+    }
+
+    try {
+        const classroom = await Classroom.findByIdAndUpdate(
+            classroomId,
+            { $set: updateData },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!classroom) {
+            throw createError("Khong tim thay phong hoc", 404);
+        }
+
+        return classroom;
+    } catch (error) {
+        if (error.code === 11000) {
+            throw createError(
+                "Ma phong hoc da ton tai",
+                409
+            );
+        }
+
+        throw error;
+    }
+};
+
+// =====================================================
+// NGUNG SU DUNG PHONG HOC
+// =====================================================
+
+const deactivateClassroom = async (classroomId) => {
+    validateId(classroomId);
+
+    const classroom = await Classroom.findById(classroomId);
+
+    if (!classroom) {
+        throw createError("Khong tim thay phong hoc", 404);
+    }
+
+    if (classroom.status === "inactive") {
+        throw createError(
+            "Phong hoc da ngung su dung",
+            422
+        );
+    }
+
+    // Khong ngung su dung neu con buoi hoc
+    // chua hoan thanh duoc phan vao phong.
+    const futureSessions = await CourseSession.countDocuments({
+        classroom: classroomId,
+        status: "scheduled"
+    });
+
+    if (futureSessions > 0) {
+        throw createError(
+            "Phong hoc con buoi hoc chua hoan thanh. Hay chuyen phong truoc",
+            422
+        );
+    }
+
+    classroom.status = "inactive";
+
+    await classroom.save();
+
+    return classroom;
+};
+
+module.exports = {
+    createClassroom,
+    getClassrooms,
+    getClassroomById,
+    updateClassroom,
+    deactivateClassroom
+};
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\models\classroom.model.js ==========
+const mongoose = require("mongoose");
+
+const classroomSchema = new mongoose.Schema(
+    {
+        roomCode: {
+            type: String,
+            required: true,
+            unique: true,
+            uppercase: true,
+            trim: true
+        },
+
+        building: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        capacity: {
+            type: Number,
+            required: true,
+            min: 1,
+            validate: {
+                validator: Number.isInteger,
+                message: "Suc chua phai la so nguyen"
+            }
+        },
+
+        status: {
+            type: String,
+            enum: [
+                "available",
+                "maintenance",
+                "inactive"
+            ],
+            default: "available"
+        },
+
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+module.exports = mongoose.model(
+    "Classroom",
+    classroomSchema
+);
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\attendance\models\course-class.model.js ==========
+const mongoose = require("mongoose");
+
+const courseClassSchema = new mongoose.Schema(
+    {
+        classCode: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true,
+            uppercase: true
+        },
+
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        subject: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Subject",
+            required: true
+        },
+
+        semester: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Semester",
+            required: true
+        },
+// Lớp hành chính học học phần này
+        administrativeClass: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "AdministrativeClass",
+            default: null
+},
+        instructor: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        attendanceRequired: {
+            type: Boolean,
+            default: true
+        },
+
+        totalSessions: {
+            type: Number,
+            required: true,
+            min: 0,
+            validate: {
+                validator: Number.isInteger,
+                message: "Tong so buoi hoc phai la so nguyen"
+            }
+        },
+
+        maxAllowedAbsences: {
+            type: Number,
+            required: true,
+            min: 0,
+            validate: {
+                validator: Number.isInteger,
+                message: "So buoi nghi toi da phai la so nguyen"
+            }
+        },
+
+        status: {
+            type: String,
+            enum: ["planned", "ongoing", "completed", "cancelled"],
+            default: "planned"
+        },
+
+        note: {
+            type: String,
+            trim: true,
+            default: ""
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+courseClassSchema.index({ semester: 1, instructor: 1 });
+courseClassSchema.index({ subject: 1, semester: 1 });
+courseClassSchema.index({
+    administrativeClass: 1,
+    semester: 1
+});
+module.exports = mongoose.model("CourseClass", courseClassSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\curriculums\faculty.model.js ==========
+const mongoose = require("mongoose");
+
+const facultySchema = new mongoose.Schema({
+    facultyCode: { type: String, required: true, unique: true, trim: true, uppercase: true },
+    name: { type: String, required: true, trim: true },
+    description: { type: String, trim: true, default: "" },
+    status: { type: String, enum: ["active", "inactive"], default: "active" }
+}, { timestamps: true, versionKey: false });
+
+module.exports = mongoose.model("Faculty", facultySchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\curriculums\major.model.js ==========
+const mongoose = require("mongoose");
+
+const majorSchema = new mongoose.Schema({
+    majorCode: { type: String, required: true, unique: true, trim: true, uppercase: true },
+    name: { type: String, required: true, trim: true },
+    faculty: { type: mongoose.Schema.Types.ObjectId, ref: "Faculty", required: true },
+    degreeName: { type: String, trim: true, default: "" },
+    status: { type: String, enum: ["active", "inactive"], default: "active" }
+}, { timestamps: true, versionKey: false });
+
+majorSchema.index({ faculty: 1, status: 1 });
+module.exports = mongoose.model("Major", majorSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\students\student-profile.model.js ==========
+
+const mongoose = require("mongoose");
+
+const studentProfileSchema = new mongoose.Schema(
+    {
+        // Liên kết tài khoản đăng nhập
+        user: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+            unique: true
+        },
+
+        // Thông tin cá nhân
+        studentCode: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true,
+            uppercase: true
+        },
+
+        fullName: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        dateOfBirth: {
+            type: Date,
+            default: null
+        },
+
+        gender: {
+            type: String,
+            enum: ["male", "female", "other"],
+            default: "other"
+        },
+
+        phone: {
+            type: String,
+            trim: true,
+            default: null
+        },
+
+        avatar: {
+            type: String,
+            default: null
+        },
+
+        address: {
+            type: String,
+            default: null
+        },
+
+        // Thông tin đào tạo
+        faculty: {
+            code: String,
+            name: String
+        },
+
+        major: {
+            code: String,
+            name: String
+        },
+
+        cohort: {
+            type: String,
+            required: true
+        },
+// Lớp hành chính của sinh viên
+        administrativeClass: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "AdministrativeClass",
+            default: null
+},
+        admissionYear: {
+            type: Number,
+            required: true
+        },
+
+        curriculum: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Curriculum",
+            default: null
+        },
+
+        // Phiên bản chính thức áp dụng cho sinh viên (ví dụ CNTT-K20).
+        // `curriculum` is retained for existing records during migration.
+        curriculumVersion: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "CurriculumVersion",
+            default: null
+        },
+
+        // Trạng thái học tập
+        academicStatus: {
+            type: String,
+            enum: [
+                "studying",
+                "reserved",
+                "graduated",
+                "suspended",
+                "withdrawn"
+            ],
+            default: "studying"
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+const StudentProfile = mongoose.model(
+    "StudentProfile",
+    studentProfileSchema
+);
+studentProfileSchema.index({
+    administrativeClass: 1,
+    academicStatus: 1
+});
+module.exports = StudentProfile;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\system\models\permission.model.js ==========
+const mongoose = require("mongoose");
+
+const permissionSchema = new mongoose.Schema(
+    {
+        // Ma quyen duy nhat, vi du: academic:write
+        code: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true,
+            lowercase: true
+        },
+
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        description: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        module: {
+            type: String,
+            required: true,
+            trim: true,
+            lowercase: true
+        },
+
+        action: {
+            type: String,
+            required: true,
+            trim: true,
+            lowercase: true
+        },
+
+        status: {
+            type: String,
+            enum: ["active", "inactive"],
+            default: "active"
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+permissionSchema.index({ module: 1, action: 1 }, { unique: true });
+
+module.exports = mongoose.model("Permission", permissionSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\system\models\role.model.js ==========
+const mongoose = require("mongoose");
+
+const roleSchema = new mongoose.Schema(
+    {
+        // Giu trung voi User.role de khong can migrate tai khoan hien tai.
+        code: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true,
+            lowercase: true,
+            enum: ["admin", "advisor", "instructor", "student"]
+        },
+
+        name: {
+            type: String,
+            required: true,
+            trim: true
+        },
+
+        description: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        permissions: [
+            {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "Permission"
+            }
+        ],
+
+        status: {
+            type: String,
+            enum: ["active", "inactive"],
+            default: "active"
+        },
+
+        isSystemRole: {
+            type: Boolean,
+            default: true
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+module.exports = mongoose.model("Role", roleSchema);
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\users\user.model.js ==========
+
+const mongoose = require("mongoose");
+const bcrypt = require("bcryptjs");
+
+const userSchema = new mongoose.Schema(
+    {
+        // Email đăng nhập
+        email: {
+            type: String,
+            required: true,
+            unique: true,
+            lowercase: true,
+            trim: true
+        },
+
+        // Mật khẩu đã mã hóa
+        password: {
+            type: String,
+            required: true,
+            select: false
+        },
+
+        // Vai trò tài khoản
+        role: {
+            type: String,
+            enum: ["student", "admin", "advisor", "instructor"],
+            default: "student",
+            required: true
+        },
+
+        // Trạng thái tài khoản
+        status: {
+            type: String,
+            enum: ["active", "inactive", "locked"],
+            default: "active"
+        },
+
+        // Trạng thái xác minh email
+        isVerified: {
+            type: Boolean,
+            default: false
+        },
+
+        // Lần đăng nhập gần nhất
+        lastLogin: {
+            type: Date,
+            default: null
+        }
+    },
+    {
+        timestamps: true,
+        versionKey: false
+    }
+);
+
+// =====================================================
+// 1. MÃ HÓA MẬT KHẨU TRƯỚC KHI LƯU
+// =====================================================
+
+userSchema.pre("save", async function () {
+    if (!this.isModified("password")) {
+        return;
+    }
+
+    const salt = await bcrypt.genSalt(12);
+
+    this.password = await bcrypt.hash(
+        this.password,
+        salt
+    );
+});
+
+// =====================================================
+// 2. KIỂM TRA MẬT KHẨU
+// =====================================================
+
+userSchema.methods.comparePassword = async function (candidatePassword) {
+    return bcrypt.compare(
+        candidatePassword,
+        this.password
+    );
+};
+
+// =====================================================
+// 3. EXPORT MODEL
+// =====================================================
+
+const User = mongoose.model("User", userSchema);
+
+module.exports = User;
+
+
+========== D:\Tai-Lieu-hoc\ĐATN\DATN_backend\src\modules\users\user.routes.js ==========
+
+const express = require("express");
+
+// Khởi tạo Router cho phân hệ người dùng
+const router = express.Router();
+
+// Import Controller quản lý tài khoản người dùng
+const userController = require("./user.controller");
+
+// API kiểm tra Router Users
+router.get("/health", (req, res) => {
+    return res.status(200).json({
+        success: true,
+        message: "Users API is running"
+    });
+});
+
+// Xuất Router để app.js sử dụng
+module.exports = router;
+

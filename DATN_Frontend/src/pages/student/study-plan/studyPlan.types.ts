@@ -1,0 +1,21 @@
+export type Semester = { _id: string; semesterName: string; academicYear?: string; status?: string };
+export type Plan = { _id: string; planName: string; description?: string; status: 'draft' | 'active' | 'completed' | 'cancelled'; semester: Semester | string; totalPlannedCredits?: number };
+export type Goal = { _id: string; goalName: string; description?: string; goalType: 'gpa' | 'credits' | 'study_hours' | 'personal'; targetValue: number; currentValue: number; startDate: string; endDate: string; status: string };
+export type Task = { _id: string; title: string; description?: string; dueDate: string; priority: string; status: string; source?:string; isOverdue?: boolean };
+export type EventItem = { _id: string; title: string; startTime: string; endTime: string; status: string; eventType: string; location?: string; note?: string };
+export type Course = { _id: string; subject?: { subjectCode?: string; subjectName?: string }; creditsSnapshot?: number; status: string; registrationType?: string };
+export type Feedback = { _id: string; authorRole: string; author?: string | { email?: string; role?: string }; parentFeedback?: string | null; feedbackType: string; content: string; createdAt: string };
+export type AISuggestion = { suggestionId: string; title: string; description?: string; reason?: string; priority: string; dueDate?: string };
+export type AIResult = { summary: string; suggestions: AISuggestion[] };
+export type AISaveResult = { totalRequested: number; totalSaved: number; totalSkipped: number; savedTasks: { suggestionId?: string }[]; skipped: { suggestionId: string; title: string; reason: string }[] };
+export type Summary = { calculatedAt: string; goals: { total: number; completed: number; completionRate: number }; tasks: { total: number; completed: number; overdue: number; todo: number; inProgress: number }; schedules: { total: number; upcoming: number }; registrations: { approvedCredits: number }; plan: { totalPlannedCredits: number } };
+export type Detail = { plan: Plan; goals: Goal[]; tasks: Task[]; events: EventItem[]; courses: Course[] };
+export const labels: Record<string, string> = { draft: 'Bản nháp', active: 'Đang thực hiện', completed: 'Hoàn thành', cancelled: 'Đã hủy', failed: 'Chưa đạt', todo: 'Cần làm', in_progress: 'Đang làm', low: 'Thấp', medium: 'Trung bình', high: 'Cao', urgent: 'Khẩn cấp', scheduled: 'Đã lên lịch', planned: 'Dự kiến', pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', retake: 'Học lại', improvement: 'Cải thiện', elective: 'Tự chọn' };
+export const dateText = (value: string) => Number.isNaN(Date.parse(value)) ? 'Chưa xác định' : new Date(value).toLocaleString('vi-VN');
+
+export type Candidate = { subjectId: string; subjectCode?: string; subjectName?: string; credits?: number; group?: string; recommendedSemester?: number | null; previousGradePoint4?: number | null; recommendation?: string; eligibilityStatus?: string; meetsPrerequisites?: boolean; missingPrerequisites?: { subjectId: string; subjectCode?: string; subjectName?: string }[] };
+export type Candidates = { retakeCourses: Candidate[]; improvementCourses: Candidate[]; note?: string };
+export type ElectiveCandidates = { courses: Candidate[]; note?: string };
+export type Registration = { _id: string; subject?: { _id: string; subjectCode?: string; subjectName?: string }; creditsSnapshot: number; registrationType: 'retake'|'improvement'|'elective'; previousGradePoint4?: number | null; targetGradePoint4?: number | null; registrationReason: string; note?: string; status: string; reviewerComment?: string; rejectionReason?: string };
+export type ImprovementForecast = { currentGPA: number | null; projectedGPA: number | null; improvement: number | null; subjectName?: string; assumptions: string[] };
+export type GPAForecast = { currentGPA: number | null; targetGPA: number; futureCredits: number; requiredAverageGPA: number; maximumPossibleGPA: number; achievable: boolean; assumptions: string[] };

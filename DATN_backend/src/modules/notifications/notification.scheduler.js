@@ -2,6 +2,7 @@ const Notification = require("./notification.model");
 
 const {
   sendDeadlineReminders,
+  sendOverdueReminders,
 } = require("./deadline-reminder.service");
 
 // Chu kỳ kiểm tra: 5 phút
@@ -22,10 +23,11 @@ const runDeadlineReminderJob = async () => {
 
   try {
     const statistics = await sendDeadlineReminders();
+    const overdue = await sendOverdueReminders();
 
     console.log(
       "[Deadline Reminder] Kết quả kiểm tra:",
-      statistics
+      { ...statistics, overdue }
     );
   } catch (error) {
     console.error(
@@ -63,8 +65,7 @@ const startNotificationScheduler = async () => {
     CHECK_INTERVAL
   );
 
-  // Kiểm tra ngay khi khởi động
-  await runDeadlineReminderJob();
+  // Không quét ngay khi khởi động để tránh tạo hàng loạt từ dữ liệu cũ.
 };
 
 // Dừng Scheduler

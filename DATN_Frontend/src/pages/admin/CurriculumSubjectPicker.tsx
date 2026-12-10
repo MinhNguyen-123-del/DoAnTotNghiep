@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../services/api";
-import { getError } from "../../utils/error";
+import { curriculumError as getError } from "./curriculumError";
 
 type Subject = { _id: string; subjectCode: string; subjectName: string; credits: number; status: string };
 type Selection = { isRequired: boolean; semester: string };

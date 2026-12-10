@@ -1,6 +1,13 @@
-
+const studyAIService = require("./study-ai.service");
+const studyElectiveService = require(
+    "./study-elective.service"
+);
+const studyFeedbackService = require("./study-feedback.service");
+const studyRegistrationService = require(
+    "./study-registration.service"
+);
 const studyPlanService = require("./study-plan.service");
-
+const studyScheduleService = require("./study-schedule.service");
 // Hàm xử lý phản hồi thành công
 const successResponse = (res, message, data, statusCode = 200) => {
   return res.status(statusCode).json({
@@ -366,6 +373,702 @@ const deleteStudyGoal = async (req, res) => {
 };
 
 // ======================================================
+// QUẢN LÝ LỊCH TỰ HỌC
+// ======================================================
+
+// Lấy danh sách lịch tự học
+
+const getStudySchedules = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyScheduleService.getSchedules(
+
+                getStudentId(req),
+
+                req.params.studyPlanId
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "Lấy lịch tự học thành công",
+
+            result
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Tạo lịch tự học
+
+const createStudySchedule = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyScheduleService.createSchedule(
+
+                getStudentId(req),
+
+                req.params.studyPlanId,
+
+                req.body
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "Tạo lịch tự học thành công",
+
+            result,
+
+            201
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Lấy chi tiết lịch tự học
+
+const getStudyScheduleDetail = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyScheduleService.getScheduleDetail(
+
+                getStudentId(req),
+
+                req.params.studyPlanId,
+
+                req.params.eventId
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "Lấy chi tiết lịch tự học thành công",
+
+            result
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Cập nhật lịch tự học
+
+const updateStudySchedule = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyScheduleService.updateSchedule(
+
+                getStudentId(req),
+
+                req.params.studyPlanId,
+
+                req.params.eventId,
+
+                req.body
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "Cập nhật lịch tự học thành công",
+
+            result
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Xóa lịch tự học
+
+const deleteStudySchedule = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyScheduleService.deleteSchedule(
+
+                getStudentId(req),
+
+                req.params.studyPlanId,
+
+                req.params.eventId
+
+            );
+
+        return successResponse(
+
+            res,
+
+            result.message,
+
+            null
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Thống kê lịch tự học
+
+const getStudyScheduleSummary = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyScheduleService.getScheduleSummary(
+
+                getStudentId(req),
+
+                req.params.studyPlanId
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "Lấy thống kê lịch tự học thành công",
+
+            result
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+// =====================================================
+// HỌC LẠI VÀ HỌC CẢI THIỆN
+// =====================================================
+
+// Lấy danh sách học phần đề xuất
+
+const getRegistrationCandidates = async (req, res) => {
+
+    try {
+
+        const result = await studyRegistrationService
+            .getRegistrationCandidates(
+
+                getStudentId(req)
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "Lấy danh sách học phần đề xuất thành công",
+
+            result
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Dự báo GPA sau khi học cải thiện
+
+const forecastImprovementGPA = async (req, res) => {
+
+    try {
+
+        const result = await studyRegistrationService
+            .forecastImprovementGPA(
+
+                getStudentId(req),
+
+                req.body
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "Dự báo GPA cải thiện thành công",
+
+            result
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// =====================================================
+// CONTROLLER ĐĂNG KÝ HỌC LẠI VÀ CẢI THIỆN
+// =====================================================
+
+// Tạo yêu cầu đăng ký
+
+const createRegistration = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyRegistrationService
+                .createRegistration(
+
+                    getStudentId(req),
+
+                    req.params.studyPlanId,
+
+                    req.body
+
+                );
+
+        return successResponse(
+            res,
+            "Tạo yêu cầu đăng ký thành công",
+            result,
+            201
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Lấy danh sách yêu cầu
+
+const getRegistrations = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyRegistrationService
+                .getRegistrations(
+
+                    getStudentId(req),
+
+                    req.params.studyPlanId
+
+                );
+
+        return successResponse(
+            res,
+            "Lấy danh sách yêu cầu thành công",
+            result
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Lấy chi tiết yêu cầu
+
+const getRegistrationDetail = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyRegistrationService
+                .getRegistration(
+
+                    getStudentId(req),
+
+                    req.params.studyPlanId,
+
+                    req.params.registrationId
+
+                );
+
+        await result.populate("subject");
+
+        return successResponse(
+            res,
+            "Lấy chi tiết yêu cầu thành công",
+            result
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Gửi yêu cầu xét duyệt
+
+const submitRegistration = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyRegistrationService
+                .submitRegistration(
+
+                    getStudentId(req),
+
+                    req.params.studyPlanId,
+
+                    req.params.registrationId
+
+                );
+
+        return successResponse(
+            res,
+            "Gửi yêu cầu xét duyệt thành công",
+            result
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Cố vấn xét duyệt
+
+const reviewRegistration = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyRegistrationService
+                .reviewRegistration(
+
+                    getStudentId(req),
+
+                    req.params.studyPlanId,
+
+                    req.params.registrationId,
+
+                    req.user.userId,
+
+                    req.body
+
+                );
+
+        return successResponse(
+            res,
+            "Xét duyệt yêu cầu thành công",
+            result
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Rút yêu cầu
+
+const cancelRegistration = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyRegistrationService
+                .cancelRegistration(
+
+                    getStudentId(req),
+
+                    req.params.studyPlanId,
+
+                    req.params.registrationId
+
+                );
+
+        return successResponse(
+            res,
+            "Đã hủy yêu cầu đăng ký",
+            result
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// Chỉnh sửa yêu cầu
+
+const editRegistration = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyRegistrationService
+                .editRegistration(
+
+                    getStudentId(req),
+
+                    req.params.studyPlanId,
+
+                    req.params.registrationId,
+
+                    req.body
+
+                );
+
+        return successResponse(
+            res,
+            "Cập nhật yêu cầu thành công",
+            result
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// =====================================================
+// GEMINI AI LẬP KẾ HOẠCH HỌC TẬP
+// =====================================================
+
+const generateAIStudyPlan = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyAIService.generateStudyPlan(
+
+                getStudentId(req),
+
+                req.params.studyPlanId,
+
+                req.body
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "AI đề xuất kế hoạch học tập thành công",
+
+            result
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// =====================================================
+// LƯU ĐỀ XUẤT AI THÀNH CÔNG VIỆC
+// =====================================================
+
+const saveAIStudyTasks = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyAIService.saveSuggestedTasks(
+
+                getStudentId(req),
+
+                req.params.studyPlanId,
+
+                req.body
+
+            );
+
+        return successResponse(
+
+            res,
+
+            "Đã xử lý các đề xuất học tập",
+
+            result,
+
+            result.totalSaved > 0 ? 201 : 200
+
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+
+// =====================================================
+// NHAN XET VA TU VAN CO VAN HOC TAP
+// =====================================================
+
+const getStudyFeedbacks = async (req, res) => {
+    try {
+        const result =
+            await studyFeedbackService.getFeedbacks(
+                getStudentId(req),
+                req.params.studyPlanId
+            );
+
+        return successResponse(
+            res,
+            "Lấy danh sách nhận xét thành công",
+            result
+        );
+
+    } catch (error) {
+        return errorResponse(res, error);
+    }
+};
+
+const createStudyFeedback = async (req, res) => {
+    try {
+        const result =
+            await studyFeedbackService.createFeedback(
+                getStudentId(req),
+                req.params.studyPlanId,
+                req.user,
+                req.body
+            );
+
+        return successResponse(
+            res,
+            "Gửi nội dung tư vấn thành công",
+            result,
+            201
+        );
+
+    } catch (error) {
+        return errorResponse(res, error);
+    }
+};
+
+const getStudyFeedbackSummary = async (req, res) => {
+    try {
+        const result =
+            await studyFeedbackService.getFeedbackSummary(
+                getStudentId(req),
+                req.params.studyPlanId
+            );
+
+        return successResponse(
+            res,
+            "Lấy thống kê tư vấn thành công",
+            result
+        );
+
+    } catch (error) {
+        return errorResponse(res, error);
+    }
+};
+const getStudyPlanSummary = async (req, res) => {
+    try {
+        const result =
+            await studyPlanService.getStudyPlanSummary(
+                getStudentId(req),
+                req.params.studyPlanId
+            );
+
+        return successResponse(
+            res,
+            "Lấy thống kê kế hoạch thành công",
+            result
+        );
+
+    } catch (error) {
+        return errorResponse(res, error);
+    }
+};
+const getElectiveCandidates = async (req, res) => {
+
+    try {
+
+        const result =
+            await studyElectiveService
+                .getElectiveCandidates(
+                    getStudentId(req)
+                );
+
+        return successResponse(
+            res,
+            "Lấy danh sách học phần tự chọn thành công",
+            result
+        );
+
+    } catch (error) {
+
+        return errorResponse(res, error);
+
+    }
+
+};
+// ======================================================
 // EXPORT CONTROLLER
 // ======================================================
 
@@ -390,4 +1093,31 @@ module.exports = {
   getStudyGoals,
   updateStudyGoal,
   deleteStudyGoal,
+
+  getStudySchedules,
+  createStudySchedule,
+  getStudyScheduleDetail,
+  updateStudySchedule,
+  deleteStudySchedule,
+  getStudyScheduleSummary,
+
+  getRegistrationCandidates,
+  forecastImprovementGPA,
+
+  createRegistration,
+  getRegistrations,
+  getRegistrationDetail,
+  submitRegistration,
+  reviewRegistration,
+  cancelRegistration,
+  editRegistration,
+
+  generateAIStudyPlan,
+  saveAIStudyTasks,
+
+  getStudyFeedbacks,
+  createStudyFeedback,
+  getStudyFeedbackSummary,
+  getStudyPlanSummary,
+  getElectiveCandidates,
 };

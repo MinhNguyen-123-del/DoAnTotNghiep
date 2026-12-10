@@ -59,6 +59,7 @@ const notificationQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(20),
   isRead: Joi.boolean(),
+  type: Joi.string().valid("exam_schedule", "deadline_reminder", "credit_warning", "regulation_update", "system"),
 });
 
 module.exports = {

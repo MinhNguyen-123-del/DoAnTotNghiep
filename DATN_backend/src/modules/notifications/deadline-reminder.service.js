@@ -45,6 +45,7 @@ const sendDeadlineReminders = async () => {
     status: {
       $in: ["todo", "in_progress"],
     },
+    $or: [{ source: { $ne: "instructor" } }, { "submission.submittedAt": null }],
     dueDate: {
       $gt: now,
       $lte: reminderTime,
@@ -76,6 +77,9 @@ const sendDeadlineReminders = async () => {
         statistics.skipped++;
         continue;
       }
+
+      const stillPending = await Task.exists({ _id: task._id, dueDate: task.dueDate, status: { $in: ["todo", "in_progress"] }, $or: [{ source: { $ne: "instructor" } }, { "submission.submittedAt": null }] });
+      if (!stillPending) { statistics.skipped++; continue; }
 
       // Tạo khóa chống trùng lặp
       const deduplicationKey = [
@@ -111,7 +115,7 @@ const sendDeadlineReminders = async () => {
         source: "study_plan",
         referenceId: task._id,
         deduplicationKey,
-        actionUrl: "",
+        actionUrl: "#Kế hoạch học tập",
       });
 
       // Xử lý kết quả gửi thông báo
@@ -146,6 +150,23 @@ const sendDeadlineReminders = async () => {
   return statistics;
 };
 
+// Chỉ xét hạn vừa qua trong một chu kỳ, không quét dữ liệu lịch sử khi khởi động lại.
+const sendOverdueReminders = async () => {
+  const now = new Date();
+  const tasks = await Task.find({ source: "instructor", status: { $in: ["todo", "in_progress"] }, "submission.submittedAt": null, dueDate: { $gt: new Date(now.getTime() - 5 * 60 * 1000), $lte: now } }).populate("student", "user").lean();
+  let sent = 0;
+  for (const task of tasks) {
+    if (!task.student?.user) continue;
+    try {
+      if (!await Task.exists({ _id: task._id, status: { $in: ["todo", "in_progress"] }, "submission.submittedAt": null, dueDate: task.dueDate })) continue;
+      const result = await notificationService.createNotification({ recipient: task.student.user, title: "Bài tập đã quá hạn", message: `Bài tập "${task.title}" đã quá hạn nộp vào ${formatDate(task.dueDate)}.`, type: "deadline_reminder", source: "study_plan", referenceId: task._id, actionUrl: "#Kế hoạch học tập", deduplicationKey: `overdue:${task._id}:${new Date(task.dueDate).toISOString()}:${task.student.user}` });
+      if (!result.skipped) sent++;
+    } catch (error) { console.error("Không gửi được nhắc quá hạn:", error.message); }
+  }
+  return { checked: tasks.length, sent };
+};
+
 module.exports = {
   sendDeadlineReminders,
+  sendOverdueReminders,
 };

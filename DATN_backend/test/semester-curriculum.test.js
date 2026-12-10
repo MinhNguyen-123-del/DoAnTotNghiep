@@ -46,7 +46,7 @@ test("không lưu kế hoạch cho phiên bản không phải bản nháp", asyn
 
 test("thêm môn vào bản nháp dùng tín chỉ môn và không ghi đè yêu cầu tốt nghiệp", async () => {
     mock.method(CurriculumVersion, "findById", async () => ({ _id: id, curriculum: id, status: "draft", totalCreditsRequired: 130 }));
-    mock.method(Subject, "findById", async () => ({ _id: subjectId, credits: 3 }));
+    mock.method(Subject, "findById", async () => ({ _id: subjectId, credits: 3, status: "active" }));
     mock.method(CurriculumSubject, "create", async (data) => data);
     const update = mock.method(CurriculumVersion, "findByIdAndUpdate", async () => null);
     const result = await curriculum.addSubjectToCurriculumVersion(id, { subject: subjectId, isRequired: false, credits: 99 });

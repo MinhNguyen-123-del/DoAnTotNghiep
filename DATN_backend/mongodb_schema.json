@@ -1,0 +1,579 @@
+[
+  {
+    "collection": "studentsemesterprogresses",
+    "fields": [
+      "_id",
+      "student",
+      "semester",
+      "completedAt",
+      "createdAt",
+      "note",
+      "semesterNumber",
+      "status",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "academicalerts",
+    "fields": [
+      "_id",
+      "student",
+      "semester",
+      "type",
+      "severity",
+      "title",
+      "message",
+      "details",
+      "status",
+      "resolvedAt",
+      "detectedAt",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "examschedules",
+    "fields": [
+      "_id",
+      "courseClass",
+      "startAt",
+      "endAt",
+      "room",
+      "location",
+      "examType",
+      "status",
+      "note",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "aiusages",
+    "fields": [
+      "_id",
+      "student",
+      "conversation",
+      "message",
+      "provider",
+      "model",
+      "promptTokens",
+      "completionTokens",
+      "totalTokens",
+      "estimatedCost",
+      "status",
+      "errorMessage",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "attendancerecords",
+    "fields": [
+      "_id",
+      "courseSession",
+      "student",
+      "createdAt",
+      "note",
+      "recordedBy",
+      "status",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "auditlogs",
+    "fields": [
+      "_id",
+      "actor",
+      "actorRole",
+      "action",
+      "resource",
+      "resourceId",
+      "targetStudent",
+      "outcome",
+      "metadata",
+      "ipAddress",
+      "userAgent",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "conversations",
+    "fields": [
+      "_id",
+      "student",
+      "title",
+      "status",
+      "lastMessageAt",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "courseenrollments",
+    "fields": [
+      "_id",
+      "courseClass",
+      "student",
+      "createdAt",
+      "status",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "messages",
+    "fields": [
+      "_id",
+      "conversation",
+      "student",
+      "role",
+      "content",
+      "sources",
+      "metadata",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "studygoals",
+    "fields": [
+      "_id",
+      "student",
+      "studyPlan",
+      "goalName",
+      "description",
+      "goalType",
+      "targetValue",
+      "currentValue",
+      "startDate",
+      "endDate",
+      "status",
+      "completedAt",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "curriculums",
+    "fields": [
+      "_id",
+      "curriculumCode",
+      "cohort",
+      "createdAt",
+      "majorCode",
+      "name",
+      "status",
+      "totalCreditsRequired",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "tasks",
+    "fields": [
+      "_id",
+      "student",
+      "studyPlan",
+      "plannedCourse",
+      "title",
+      "description",
+      "dueDate",
+      "priority",
+      "status",
+      "completedAt",
+      "createdAt",
+      "updatedAt",
+      "remindedDueDate"
+    ]
+  },
+  {
+    "collection": "classrooms",
+    "fields": [
+      "_id",
+      "roomCode",
+      "building",
+      "capacity",
+      "status",
+      "note",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "prerequisites",
+    "fields": [
+      "_id",
+      "curriculumVersion",
+      "subject",
+      "prerequisiteSubject",
+      "type",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "feedbacks",
+    "fields": [
+      "_id",
+      "user",
+      "conversationId",
+      "messageId",
+      "feedbackType",
+      "rating",
+      "comment",
+      "status",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "subjects",
+    "fields": [
+      "_id",
+      "subjectCode",
+      "createdAt",
+      "credits",
+      "description",
+      "isIncludedInGPA",
+      "status",
+      "subjectName",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "studyplans",
+    "fields": [
+      "_id",
+      "student",
+      "semester",
+      "planName",
+      "description",
+      "status",
+      "totalPlannedCredits",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "studyplanfeedbacks",
+    "fields": []
+  },
+  {
+    "collection": "users",
+    "fields": [
+      "_id",
+      "email",
+      "createdAt",
+      "isVerified",
+      "lastLogin",
+      "password",
+      "role",
+      "status",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "curriculumsemesterplans",
+    "fields": [
+      "_id",
+      "semesterNumber",
+      "curriculumVersion",
+      "createdAt",
+      "expectedCredits",
+      "note",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "faculties",
+    "fields": [
+      "_id",
+      "facultyCode",
+      "name",
+      "description",
+      "status",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "knowledgedocuments",
+    "fields": [
+      "_id",
+      "title",
+      "description",
+      "fileName",
+      "fileType",
+      "filePath",
+      "category",
+      "scope",
+      "academicYear",
+      "version",
+      "processingStatus",
+      "status",
+      "uploadedBy",
+      "processedAt",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "scheduleevents",
+    "fields": []
+  },
+  {
+    "collection": "notifications",
+    "fields": [
+      "_id",
+      "recipient",
+      "title",
+      "message",
+      "type",
+      "source",
+      "referenceId",
+      "actionUrl",
+      "isRead",
+      "readAt",
+      "sentAt",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "semesters",
+    "fields": [
+      "_id",
+      "semesterCode",
+      "academicYear",
+      "createdAt",
+      "endDate",
+      "semesterName",
+      "startDate",
+      "status",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "roles",
+    "fields": [
+      "_id",
+      "code",
+      "createdAt",
+      "description",
+      "isSystemRole",
+      "name",
+      "permissions",
+      "status",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "academicleaves",
+    "fields": [
+      "_id",
+      "student",
+      "startDate",
+      "endDate",
+      "reason",
+      "status",
+      "approvedBy",
+      "note",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "notificationpreferences",
+    "fields": [
+      "_id",
+      "user",
+      "createdAt",
+      "creditWarning",
+      "deadlineReminder",
+      "examSchedule",
+      "regulationUpdate",
+      "systemNotification",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "coursesessions",
+    "fields": [
+      "_id",
+      "courseClass",
+      "classroom",
+      "shift",
+      "sessionNumber",
+      "sessionDate",
+      "status",
+      "attendanceSyncStatus",
+      "attendanceSyncedAt",
+      "attendanceSyncError",
+      "note",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "academicrecords",
+    "fields": [
+      "_id",
+      "student",
+      "subject",
+      "semester",
+      "attemptNumber",
+      "finalScore10",
+      "gradePoint4",
+      "creditsSnapshot",
+      "includedInGPA",
+      "status",
+      "confirmedAt",
+      "isPassed",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "permissions",
+    "fields": [
+      "_id",
+      "code",
+      "action",
+      "createdAt",
+      "description",
+      "module",
+      "name",
+      "status",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "plannedcourses",
+    "fields": [
+      "_id",
+      "studyPlan",
+      "subject",
+      "creditsSnapshot",
+      "status",
+      "rejectionReason",
+      "note",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "curriculumversions",
+    "fields": [
+      "_id",
+      "curriculum",
+      "versionCode",
+      "name",
+      "cohort",
+      "effectiveFrom",
+      "totalCreditsRequired",
+      "status",
+      "note",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "curriculumsubjects",
+    "fields": [
+      "_id",
+      "subject",
+      "curriculum",
+      "createdAt",
+      "credits",
+      "group",
+      "isRequired",
+      "recommendedSemester",
+      "updatedAt",
+      "prerequisites"
+    ]
+  },
+  {
+    "collection": "knowledgechunks",
+    "fields": [
+      "_id",
+      "document",
+      "chunkIndex",
+      "content",
+      "normalizedContent",
+      "pageNumber",
+      "sectionTitle",
+      "embedding",
+      "metadata",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "majors",
+    "fields": [
+      "_id",
+      "majorCode",
+      "name",
+      "faculty",
+      "degreeName",
+      "status",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "administrativeclasses",
+    "fields": [
+      "_id",
+      "classCode",
+      "className",
+      "major",
+      "cohort",
+      "homeroomTeacher",
+      "status",
+      "note",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "courseclasses",
+    "fields": [
+      "_id",
+      "classCode",
+      "name",
+      "subject",
+      "semester",
+      "administrativeClass",
+      "instructor",
+      "attendanceRequired",
+      "totalSessions",
+      "maxAllowedAbsences",
+      "status",
+      "note",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  {
+    "collection": "studentprofiles",
+    "fields": [
+      "_id",
+      "studentCode",
+      "academicStatus",
+      "address",
+      "admissionYear",
+      "avatar",
+      "cohort",
+      "createdAt",
+      "curriculum",
+      "dateOfBirth",
+      "faculty",
+      "fullName",
+      "gender",
+      "major",
+      "phone",
+      "updatedAt",
+      "user"
+    ]
+  }
+]

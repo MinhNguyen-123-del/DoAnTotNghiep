@@ -288,8 +288,196 @@ const detectIntent = (rawQuestion) => {
 // 6. EXPORT
 // =====================================================
 
-module.exports = {
-    INTENTS,
-    normalizeText,
-    detectIntent
+
+// ======================================================
+// BỔ SUNG NHẬN DIỆN CÂU HỎI CÁ NHÂN
+// ======================================================
+
+const detectExtendedIntent = (question) => {
+
+    // Giữ nguyên kết quả nhận diện hiện tại
+
+    const originalResult = detectIntent(question);
+
+    if (typeof question !== "string") {
+
+        return originalResult;
+
+    }
+
+    // Chuẩn hóa tiếng Việt để so sánh từ khóa
+
+    const normalized = question
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const needsRules = /\b(quy che|quy dinh|dieu kien|hoc bong|tieu chuan|tot nghiep)\b/.test(normalized);
+    const needsPersonal = /\b(toi|em|minh|cua toi|cua em|gpa|ket qua|tin chi|du dieu kien)\b/.test(normalized);
+    const academicData = /\b(lich hoc|thoi khoa bieu|hom nay hoc|ngay mai hoc|hoc mon gi|lich thi|lich tu hoc|chuyen can|diem danh|hoc phan tu chon|mon tu chon|dang ky mon|dang ky hoc phan|hoc phan dang hoc|mon dang hoc|hoc phan da dang ky|hoc phan cua toi|mon hoc cua toi|hoc nhung mon)\b/.test(normalized);
+    if (academicData) return { ...originalResult, intent: "student_academic_data", confidence: 0.95, requiresStudentContext: true, requiresKnowledgeBase: needsRules || /\b(tu chon|tien quyet)\b/.test(normalized), normalizedQuestion: normalized };
+
+    if (/\b(cong viec|bai tap|bai duoc giao|nop bai|chua nop|da nop|giang vien giao|cham bai|tra bai|uu tien lam|lam viec nao truoc)\b/.test(normalized)) {
+        return { ...originalResult, intent: "study_task", confidence: 0.95, requiresStudentContext: true, requiresKnowledgeBase: needsRules, normalizedQuestion: normalized };
+    }
+
+    // Xác định câu hỏi về dữ liệu cá nhân
+
+    const personalKeywords = [
+
+        "toi",
+
+        "cua toi",
+
+        "cua em",
+
+        "minh",
+
+        "hien tai",
+
+        "dang co",
+
+        "bao nhieu"
+
+    ];
+
+    const isPersonalQuestion =
+        personalKeywords.some(keyword => {
+
+            const pattern = new RegExp(
+                `\\b${keyword}\\b`
+            );
+
+            return pattern.test(normalized);
+
+        });
+
+    // ==================================================
+    // 1. CẢNH BÁO HỌC VỤ
+    // ==================================================
+
+    const alertKeywords = [
+
+        "canh bao hoc vu",
+
+        "canh bao nghi hoc",
+
+        "canh bao chuyen can",
+
+        "canh bao diem danh",
+
+        "canh bao gpa",
+
+        "canh bao tin chi",
+
+        "canh bao hoc tap",
+
+        "canh bao dang hieu luc"
+
+    ];
+
+    const matchedAlert = alertKeywords.find(
+        keyword => normalized.includes(keyword)
+    );
+
+    if (matchedAlert && isPersonalQuestion) {
+
+        return {
+
+            ...originalResult,
+
+            intent: "academic_alert",
+
+            confidence: 0.9,
+
+            matchedKeyword: matchedAlert,
+
+            requiresStudentContext: true,
+
+            requiresKnowledgeBase:
+                originalResult.requiresKnowledgeBase,
+
+            normalizedQuestion: normalized
+
+        };
+
+    }
+
+    // ==================================================
+    // 2. CÔNG VIỆC VÀ DEADLINE
+    // ==================================================
+
+    const taskKeywords = [
+
+        "cong viec",
+
+        "deadline",
+
+        "qua han",
+
+        "sap den han",
+
+        "nhiem vu hoc tap",
+
+        "han hoan thanh"
+
+    ];
+
+    const matchedTask = taskKeywords.find(
+        keyword => normalized.includes(keyword)
+    );
+
+    if (matchedTask && isPersonalQuestion) {
+
+        return {
+
+            ...originalResult,
+
+            intent: "study_task",
+
+            confidence: 0.9,
+
+            matchedKeyword: matchedTask,
+
+            requiresStudentContext: true,
+
+            requiresKnowledgeBase:
+                originalResult.requiresKnowledgeBase,
+
+            normalizedQuestion: normalized
+
+        };
+
+    }
+
+    // Giữ nguyên các intent cũ
+
+    return { ...originalResult, requiresStudentContext: originalResult.requiresStudentContext || (needsRules && needsPersonal), requiresKnowledgeBase: originalResult.requiresKnowledgeBase || needsRules };
+
 };
+
+// ======================================================
+// EXPORT SERVICE
+// ======================================================
+
+module.exports = {
+
+    INTENTS: {
+
+        ...INTENTS,
+
+        ACADEMIC_ALERT: "academic_alert",
+
+        STUDY_TASK: "study_task"
+
+    },
+
+    normalizeText,
+
+    detectIntent: detectExtendedIntent
+
+};
+

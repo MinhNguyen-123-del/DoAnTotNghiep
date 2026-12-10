@@ -18,9 +18,6 @@ const send = (res, message, data, statusCode = 200) => {
 };
 
 const createNotification = handle(async (req, res) => {
-  console.log("BODY NHAN DUOC:", req.body);
-  console.log("RECIPIENT:", req.body?.recipient);
-
   const result = await service.createNotification(req.body);
 
   return send(
@@ -36,7 +33,7 @@ const createNotification = handle(async (req, res) => {
 const getNotifications = handle(async (req, res) => {
   const result = await service.getNotifications(
     req.user.userId,
-    req.query
+    req.validatedQuery
   );
 
   return send(res, "Lấy danh sách thông báo thành công", result);

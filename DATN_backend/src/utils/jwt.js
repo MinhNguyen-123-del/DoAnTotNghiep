@@ -9,7 +9,8 @@ const generateAccessToken = (user) => {
     return jwt.sign(
         {
             userId: user._id.toString(),
-            role: user.role
+            role: user.role,
+            authVersion: user.authVersion ?? 0
         },
         ENV.JWT_ACCESS_SECRET,
         {

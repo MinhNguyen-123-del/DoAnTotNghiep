@@ -40,15 +40,26 @@ const scheduleEventSchema = new mongoose.Schema(
             ]
         },
 
-        // Loại sự kiện: lịch học, lịch thi hoặc sự kiện khác
-        eventType: {
-            type: String,
-            enum: {
-                values: ["class", "exam", "other"],
-                message: "Loại sự kiện không hợp lệ"
+       // Loại sự kiện học tập
+            eventType: {
+                type: String,
+
+                enum: {
+                    values: [
+                        "class",
+                        "exam",
+                        "self_study",
+                        "other"
+                    ],
+
+                    message: "Loại sự kiện không hợp lệ"
+                },
+
+                required: [
+                    true,
+                    "Loại sự kiện không được để trống"
+                ]
             },
-            required: [true, "Loại sự kiện không được để trống"]
-        },
 
         // Thời gian bắt đầu
         startTime: {

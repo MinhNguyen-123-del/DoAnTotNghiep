@@ -1,0 +1,1078 @@
+
+/* =====================================================
+   1. CẤU TRÚC TỔNG THỂ
+===================================================== */
+
+.sip-container {
+    --sip-primary: #2563eb;
+    --sip-navy: #17395c;
+    --sip-green: #16a34a;
+    --sip-orange: #ea580c;
+    --sip-border: #e2e8f0;
+
+    display: flex;
+    flex-direction: column;
+
+    gap: 22px;
+
+    margin-top: 28px;
+    padding: 25px;
+
+    border: 1px solid #dbe3ef;
+    border-radius: 16px;
+
+    background: #f4f7fb;
+
+    color: #1e293b;
+
+    animation: sip-appear 0.3s ease;
+}
+
+.sip-container *,
+.sip-container *::before,
+.sip-container *::after {
+    box-sizing: border-box;
+}
+
+@keyframes sip-appear {
+
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+}
+
+
+/* =====================================================
+   2. HEADER
+===================================================== */
+
+.sip-header {
+    display: flex;
+    align-items: center;
+
+    gap: 16px;
+
+    margin: 0;
+    padding: 24px;
+
+    border-radius: 13px;
+
+    background: linear-gradient(
+        120deg,
+        #142b46,
+        #214f7c
+    );
+
+    color: #ffffff;
+
+    box-shadow:
+        0 5px 15px rgba(23, 57, 92, 0.12);
+}
+
+.sip-header-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 56px;
+    height: 56px;
+
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 14px;
+
+    background: rgba(255, 255, 255, 0.12);
+
+    color: #ffffff;
+}
+
+.sip-header h3 {
+    margin: 0 0 7px;
+
+    color: #ffffff;
+
+    font-size: 21px;
+    font-weight: 650;
+
+    line-height: 1.5;
+}
+
+.sip-header p {
+    margin: 0;
+
+    color: #bfdbfe;
+
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+
+/* =====================================================
+   3. NHÃN MỤC TIÊU
+===================================================== */
+
+.sip-goal-label {
+    display: flex;
+    align-items: center;
+
+    gap: 9px;
+
+    margin: 0;
+    padding: 12px 16px;
+
+    border: 1px solid #dbeafe;
+    border-radius: 9px;
+
+    background: #eff6ff;
+
+    color: #1d4ed8;
+
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.sip-goal-label svg {
+    flex-shrink: 0;
+}
+
+
+/* =====================================================
+   4. THỐNG KÊ GPA
+===================================================== */
+
+.sip-stat-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(3, minmax(0, 1fr));
+
+    gap: 16px;
+
+    margin: 0;
+}
+
+.sip-stat {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+
+    gap: 13px;
+
+    min-width: 0;
+
+    padding: 23px;
+
+    overflow: hidden;
+
+    border: 1px solid #dfe7f1;
+    border-radius: 12px;
+
+    background: #ffffff;
+
+    box-shadow:
+        0 3px 8px rgba(15, 23, 42, 0.035);
+
+    transition:
+        transform 0.2s,
+        box-shadow 0.2s;
+}
+
+.sip-stat::before {
+    content: "";
+
+    position: absolute;
+
+    top: 0;
+    left: 0;
+    right: 0;
+
+    height: 4px;
+
+    background: #17395c;
+}
+
+.sip-stat:nth-child(2)::before {
+    background: #2563eb;
+}
+
+.sip-stat:nth-child(3)::before {
+    background: #16a34a;
+}
+
+.sip-stat:hover {
+    transform: translateY(-3px);
+
+    box-shadow:
+        0 7px 18px rgba(15, 23, 42, 0.08);
+}
+
+.sip-stat small {
+    display: block;
+
+    color: #64748b;
+
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.sip-stat strong {
+    display: block;
+
+    color: #17395c;
+
+    font-size: 32px;
+    font-weight: 700;
+
+    line-height: 1.3;
+
+    font-variant-numeric: tabular-nums;
+}
+
+.sip-stat .sa-blue {
+    color: #2563eb;
+}
+
+.sip-stat .sa-green {
+    color: #16a34a;
+}
+
+
+/* =====================================================
+   5. ĐÁNH GIÁ TÍNH KHẢ THI
+===================================================== */
+
+.sip-forecast {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 15px;
+
+    margin: 0;
+    padding: 20px;
+
+    border: 1px solid;
+    border-radius: 12px;
+}
+
+.sip-forecast svg {
+    flex-shrink: 0;
+
+    margin-top: 2px;
+}
+
+.sip-forecast > div {
+    flex: 1;
+
+    min-width: 0;
+}
+
+.sip-forecast.feasible {
+    border-color: #bbf7d0;
+
+    background: #f0fdf4;
+    color: #166534;
+}
+
+.sip-forecast.unfeasible {
+    border-color: #fed7aa;
+
+    background: #fff7ed;
+    color: #9a3412;
+}
+
+.sip-forecast strong {
+    display: block;
+
+    font-size: 15px;
+    font-weight: 650;
+
+    line-height: 1.6;
+}
+
+.sip-forecast p {
+    margin: 7px 0 0;
+
+    font-size: 13px;
+
+    line-height: 1.8;
+}
+
+
+/* =====================================================
+   6. TỔNG QUAN HỌC TẬP
+===================================================== */
+
+.sip-overview-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(3, minmax(0, 1fr));
+
+    gap: 16px;
+
+    margin: 0;
+}
+
+.sip-overview-grid > div {
+    display: flex;
+    flex-direction: column;
+
+    align-items: flex-start;
+
+    gap: 12px;
+
+    min-width: 0;
+
+    padding: 20px;
+
+    border: 1px solid #dfe7f1;
+    border-radius: 12px;
+
+    background: #ffffff;
+
+    transition: border-color 0.2s;
+}
+
+.sip-overview-grid > div:hover {
+    border-color: #93c5fd;
+}
+
+.sip-overview-grid svg {
+    width: 42px;
+    height: 42px;
+
+    padding: 10px;
+
+    border-radius: 10px;
+
+    background: #eff6ff;
+
+    color: #2563eb;
+}
+
+.sip-overview-grid > div:nth-child(2) svg {
+    background: #ecfdf3;
+
+    color: #16a34a;
+}
+
+.sip-overview-grid > div:nth-child(3) svg {
+    background: #fff7ed;
+
+    color: #ea580c;
+}
+
+.sip-overview-grid span {
+    display: block;
+
+    color: #64748b;
+
+    font-size: 13px;
+}
+
+.sip-overview-grid strong {
+    display: block;
+
+    font-size: 27px;
+    font-weight: 700;
+
+    color: #2563eb;
+}
+
+.sip-overview-grid > div:nth-child(2) strong {
+    color: #16a34a;
+}
+
+.sip-overview-grid > div:nth-child(3) strong {
+    color: #ea580c;
+}
+
+
+/* =====================================================
+   7. PHÂN TÍCH ĐIỂM MẠNH VÀ VẤN ĐỀ
+===================================================== */
+
+.sip-analysis-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 18px;
+
+    margin: 0;
+}
+
+.sip-analysis-card {
+    min-width: 0;
+
+    padding: 22px;
+
+    border: 1px solid #dfe7f1;
+    border-radius: 13px;
+
+    background: #ffffff;
+
+    box-shadow:
+        0 2px 5px rgba(15, 23, 42, 0.025);
+}
+
+.sip-section-title {
+    display: flex;
+    align-items: center;
+
+    gap: 11px;
+
+    margin: 0 0 12px;
+    padding-bottom: 17px;
+
+    border-bottom: 1px solid #edf2f7;
+}
+
+.sip-section-title h4 {
+    margin: 0;
+
+    color: #17395c;
+
+    font-size: 16px;
+    font-weight: 650;
+
+    line-height: 1.5;
+}
+
+.sip-section-title svg {
+    flex-shrink: 0;
+
+    width: 38px;
+    height: 38px;
+
+    padding: 8px;
+
+    border-radius: 9px;
+}
+
+.sip-section-title.green svg {
+    background: #ecfdf3;
+
+    color: #16a34a;
+}
+
+.sip-section-title.orange svg {
+    background: #fff7ed;
+
+    color: #ea580c;
+}
+
+.sip-section-title.blue svg {
+    background: #eff6ff;
+
+    color: #2563eb;
+}
+
+.sip-analysis-item {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 12px;
+
+    padding: 16px 0;
+
+    border-bottom: 1px solid #edf2f7;
+}
+
+.sip-analysis-item:last-child {
+    border-bottom: none;
+
+    padding-bottom: 0;
+}
+
+.sip-analysis-item > svg {
+    flex-shrink: 0;
+
+    margin-top: 3px;
+}
+
+.sip-analysis-item > div {
+    flex: 1;
+
+    min-width: 0;
+}
+
+.sip-analysis-item strong {
+    display: block;
+
+    color: #334155;
+
+    font-size: 14px;
+    font-weight: 600;
+
+    line-height: 1.65;
+}
+
+.sip-analysis-item p {
+    margin: 6px 0 0;
+
+    color: #64748b;
+
+    font-size: 13px;
+
+    line-height: 1.8;
+}
+
+
+/* =====================================================
+   8. KẾ HOẠCH HÀNH ĐỘNG
+===================================================== */
+
+.sip-action-section {
+    padding: 24px;
+
+    border: 1px solid #dfe7f1;
+    border-radius: 13px;
+
+    background: #ffffff;
+}
+
+.sip-action-subtitle {
+    margin: 0 0 20px;
+
+    color: #64748b;
+
+    font-size: 13px;
+
+    line-height: 1.7;
+}
+
+.sip-action-list {
+    display: flex;
+    flex-direction: column;
+
+    gap: 15px;
+}
+
+.sip-action-card {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 17px;
+
+    padding: 20px;
+
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #94a3b8;
+    border-radius: 10px;
+
+    background: #ffffff;
+
+    transition:
+        box-shadow 0.2s,
+        background 0.2s;
+}
+
+.sip-action-card:hover {
+    background: #fcfdff;
+
+    box-shadow:
+        0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.sip-action-card.high {
+    border-left-color: #f97316;
+}
+
+.sip-action-card.medium {
+    border-left-color: #2563eb;
+}
+
+.sip-action-card.low {
+    border-left-color: #16a34a;
+}
+
+
+/* =====================================================
+   9. SỐ THỨ TỰ HÀNH ĐỘNG
+===================================================== */
+
+.sip-action-number {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 46px;
+    height: 46px;
+
+    border-radius: 11px;
+
+    background: #f1f5f9;
+
+    color: #334155;
+
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.sip-action-card.high .sip-action-number {
+    background: #fff7ed;
+
+    color: #ea580c;
+}
+
+.sip-action-card.medium .sip-action-number {
+    background: #eff6ff;
+
+    color: #2563eb;
+}
+
+.sip-action-card.low .sip-action-number {
+    background: #f0fdf4;
+
+    color: #16a34a;
+}
+
+
+/* =====================================================
+   10. NỘI DUNG HÀNH ĐỘNG
+===================================================== */
+
+.sip-action-content {
+    flex: 1;
+
+    min-width: 0;
+}
+
+.sip-action-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    flex-wrap: wrap;
+
+    gap: 10px;
+}
+
+.sip-action-heading h4 {
+    margin: 0;
+
+    color: #17395c;
+
+    font-size: 15px;
+    font-weight: 650;
+
+    line-height: 1.6;
+}
+
+.sip-action-content p {
+    margin: 10px 0 0;
+
+    color: #475569;
+
+    font-size: 13px;
+
+    line-height: 1.85;
+}
+
+
+/* =====================================================
+   11. NHÃN MỨC ĐỘ ƯU TIÊN
+===================================================== */
+
+.sip-priority {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 6px 11px;
+
+    border: 1px solid transparent;
+    border-radius: 20px;
+
+    font-size: 11px;
+    font-weight: 600;
+
+    white-space: nowrap;
+}
+
+.sip-priority.high {
+    border-color: #fed7aa;
+
+    background: #fff7ed;
+    color: #c2410c;
+}
+
+.sip-priority.medium {
+    border-color: #bfdbfe;
+
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.sip-priority.low {
+    border-color: #bbf7d0;
+
+    background: #f0fdf4;
+    color: #15803d;
+}
+
+
+/* =====================================================
+   12. DANH SÁCH HỌC PHẦN CẦN QUAN TÂM
+===================================================== */
+
+.sip-subject-list {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+
+    margin-top: 17px;
+}
+
+.sip-subject {
+    display: flex;
+    align-items: center;
+
+    gap: 12px;
+
+    padding: 14px;
+
+    border: 1px solid #dbe3ef;
+    border-radius: 9px;
+
+    background: #f8fafc;
+}
+
+.sip-subject > svg {
+    flex-shrink: 0;
+
+    width: 35px;
+    height: 35px;
+
+    padding: 8px;
+
+    border-radius: 8px;
+
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.sip-subject > div {
+    flex: 1;
+
+    min-width: 0;
+}
+
+.sip-subject strong {
+    display: block;
+
+    color: #17395c;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    overflow-wrap: anywhere;
+}
+
+.sip-subject small {
+    display: block;
+
+    margin-top: 6px;
+
+    color: #64748b;
+
+    font-size: 11px;
+}
+
+.sip-subject > span {
+    flex-shrink: 0;
+
+    padding: 7px 12px;
+
+    border-radius: 7px;
+
+    background: #eff6ff;
+
+    color: #2563eb;
+
+    font-size: 13px;
+    font-weight: 700;
+
+    white-space: nowrap;
+}
+
+
+/* =====================================================
+   13. GIẢ ĐỊNH TÍNH TOÁN
+===================================================== */
+
+.sip-assumptions {
+    margin: 0;
+    padding: 17px;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+
+    background: #ffffff;
+
+    color: #64748b;
+}
+
+.sip-assumptions summary {
+    color: #475569;
+
+    font-size: 13px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.sip-assumptions ul {
+    margin: 15px 0 0;
+
+    padding-left: 23px;
+
+    list-style-type: disc;
+
+    font-size: 12px;
+
+    line-height: 2;
+}
+
+
+/* =====================================================
+   14. GHI CHÚ CUỐI
+===================================================== */
+
+.sip-footer {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 10px;
+
+    margin: 0;
+    padding: 16px;
+
+    border: 1px solid #dbeafe;
+    border-radius: 10px;
+
+    background: #eff6ff;
+
+    color: #475569;
+}
+
+.sip-footer svg {
+    flex-shrink: 0;
+
+    margin-top: 2px;
+
+    color: #2563eb;
+}
+
+.sip-footer p {
+    margin: 0;
+
+    font-size: 12px;
+
+    line-height: 1.85;
+}
+
+
+/* =====================================================
+   15. RESPONSIVE TABLET
+===================================================== */
+
+@media (max-width: 1000px) {
+
+    .sip-container {
+        padding: 20px;
+
+        gap: 18px;
+    }
+
+    .sip-analysis-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .sip-stat {
+        padding: 19px;
+    }
+
+    .sip-stat strong {
+        font-size: 27px;
+    }
+
+}
+
+
+/* =====================================================
+   16. RESPONSIVE ĐIỆN THOẠI
+===================================================== */
+
+@media (max-width: 600px) {
+
+    .sip-container {
+        padding: 12px;
+
+        gap: 14px;
+    }
+
+    .sip-header {
+        padding: 16px;
+
+        gap: 10px;
+    }
+
+    .sip-header-icon {
+        width: 43px;
+        height: 43px;
+    }
+
+    .sip-header h3 {
+        font-size: 16px;
+    }
+
+    .sip-header p {
+        font-size: 11px;
+    }
+
+    .sip-goal-label {
+        padding: 10px 12px;
+
+        font-size: 12px;
+    }
+
+    .sip-stat-grid,
+    .sip-overview-grid {
+        gap: 8px;
+    }
+
+    .sip-stat {
+        padding: 13px;
+    }
+
+    .sip-stat small {
+        font-size: 10px;
+    }
+
+    .sip-stat strong {
+        font-size: 22px;
+    }
+
+    .sip-overview-grid > div {
+        padding: 12px;
+    }
+
+    .sip-overview-grid span {
+        font-size: 10px;
+    }
+
+    .sip-overview-grid strong {
+        font-size: 20px;
+    }
+
+    .sip-overview-grid svg {
+        width: 34px;
+        height: 34px;
+
+        padding: 7px;
+    }
+
+    .sip-forecast {
+        padding: 14px;
+
+        gap: 10px;
+    }
+
+    .sip-forecast strong {
+        font-size: 13px;
+    }
+
+    .sip-forecast p {
+        font-size: 12px;
+    }
+
+    .sip-analysis-card,
+    .sip-action-section {
+        padding: 15px;
+    }
+
+    .sip-section-title h4 {
+        font-size: 14px;
+    }
+
+    .sip-analysis-item strong {
+        font-size: 13px;
+    }
+
+    .sip-analysis-item p {
+        font-size: 12px;
+    }
+
+    .sip-action-card {
+        padding: 13px;
+
+        gap: 10px;
+    }
+
+    .sip-action-number {
+        width: 34px;
+        height: 34px;
+
+        font-size: 13px;
+    }
+
+    .sip-action-heading h4 {
+        font-size: 13px;
+    }
+
+    .sip-action-content p {
+        font-size: 12px;
+    }
+
+    .sip-priority {
+        font-size: 10px;
+    }
+
+    .sip-subject {
+        flex-wrap: wrap;
+
+        padding: 10px;
+    }
+
+}
+
+@media (max-width: 380px) {
+
+    .sip-stat-grid,
+    .sip-overview-grid {
+        grid-template-columns: 1fr;
+    }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .sip-container {
+        animation: none;
+    }
+
+    .sip-stat,
+    .sip-action-card {
+        transition: none;
+    }
+
+    .sip-stat:hover {
+        transform: none;
+    }
+
+}

@@ -43,6 +43,7 @@ const createCacheKey = (question, options = {}) => {
     const keyData = JSON.stringify({
         question: normalizedQuestion,
         category: options.category || null,
+        documentId: options.documentId || null,
         limit: options.limit ?? 5,
         candidateLimit: options.candidateLimit ?? 200
     });

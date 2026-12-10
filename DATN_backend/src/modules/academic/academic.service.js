@@ -5,6 +5,7 @@ const User = require("../users/user.model");
 const StudentProfile = require("../students/student-profile.model");
 const AcademicRecord = require("./models/academic-record.model");
 const Semester = require("./models/semester.model");
+const { withSemesterLock } = require("./semester-lifecycle.service");
 const Subject = require("./models/subject.model");
 const Curriculum = require("../curriculums/curriculum.model");
 const CurriculumVersion = require("../curriculums/curriculum-version.model");
@@ -952,7 +953,7 @@ const checkGraduationProjectEligibility = async (studentId) => {
  // 14. TẠO KẾT QUẢ HỌC TẬP CHO SINH VIÊN
  // =====================================================
 
-const createAcademicRecord = async (data) => {
+const createAcademicRecordUnlocked = async (data) => {
     const {
         student,
         subject,
@@ -1084,6 +1085,8 @@ const createAcademicRecord = async (data) => {
 // 15. KIEM TRA DIEU KIEN DU THI THEO CHUYEN CAN
 // =====================================================
 
+const createAcademicRecord = async data => withSemesterLock(data.semester, () => createAcademicRecordUnlocked(data));
+
 const getExamEligibility = async (studentId, subjectId, semesterId) => {
     return attendanceService.getStudentExamEligibility(
         studentId,
@@ -1132,5 +1135,6 @@ module.exports = {
     checkGraduationProjectEligibility,
     createAcademicRecord,
     getExamEligibility,
-    convertScore10ToGradePoint4
+    convertScore10ToGradePoint4,
+    getStudentCurriculumData
 };

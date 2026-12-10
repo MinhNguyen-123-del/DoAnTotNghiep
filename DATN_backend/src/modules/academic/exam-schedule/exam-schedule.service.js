@@ -93,7 +93,8 @@ const notifyExamSchedule = async (
                 type: "exam_schedule",
                 source: "academic",
                 referenceId: examSchedule._id,
-                actionUrl: ""
+                actionUrl: "#Học kỳ & lịch học",
+                deduplicationKey: `exam:${examSchedule._id}:${action}:${new Date(examSchedule.updatedAt || examSchedule.createdAt).getTime()}:${recipient}`
             })
         )
     );

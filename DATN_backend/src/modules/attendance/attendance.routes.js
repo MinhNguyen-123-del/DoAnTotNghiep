@@ -2,17 +2,29 @@
 const express = require("express");
 const router = express.Router();
 
-const authenticate = require("../../middlewares/auth.middleware");
+const authenticate = require(
+    "../../middlewares/auth.middleware"
+);
 
 const {
     requirePermission
-} = require("../../middlewares/permission.middleware");
+} = require(
+    "../../middlewares/permission.middleware"
+);
 
 const {
     checkStudentAccess
-} = require("../../middlewares/student-access.middleware");
+} = require(
+    "../../middlewares/student-access.middleware"
+);
 
-const controller = require("./attendance.controller");
+const controller = require(
+    "./attendance.controller"
+);
+
+const courseManagementController = require(
+    "./course-management.controller"
+);
 
 // =====================================================
 // AUTHENTICATION
@@ -21,10 +33,11 @@ const controller = require("./attendance.controller");
 router.use(authenticate);
 
 // =====================================================
-// QUAN LY LOP HOC PHAN - ADMIN
+// 1. QUAN LY LOP HOC PHAN - ADMIN
 // =====================================================
 
 // Tao lop hoc phan
+
 router.post(
     "/classes",
     requirePermission("attendance:write"),
@@ -32,7 +45,18 @@ router.post(
     controller.createCourseClass
 );
 
+router.patch(
+    "/classes/:courseClassId/instructor",
+    requireRole("admin"),
+    requirePermission("attendance:write"),
+    async (req, res, next) => {
+        try { return res.json({ success: true, data: await require("./instructor-assignment.service").assignInstructor(req) }); }
+        catch (error) { return next(error); }
+    }
+);
+
 // Ghi danh sinh vien
+
 router.post(
     "/classes/:courseClassId/enrollments",
     requirePermission("attendance:write"),
@@ -41,6 +65,7 @@ router.post(
 );
 
 // Tu dong ghi danh theo lop hanh chinh
+
 router.post(
     "/course-classes/:courseClassId/enroll-administrative-class",
     requirePermission("attendance:write"),
@@ -49,7 +74,7 @@ router.post(
 );
 
 // =====================================================
-// XEM LOP HOC PHAN
+// 2. XEM DANH SACH LOP HOC PHAN
 // =====================================================
 
 router.get(
@@ -60,10 +85,11 @@ router.get(
 );
 
 // =====================================================
-// GIANG VIEN QUAN LY DIEM DANH
+// 3. QUAN LY BUOI HOC VA DIEM DANH
 // =====================================================
 
 // Tao buoi hoc
+
 router.post(
     "/classes/:courseClassId/sessions",
     requirePermission("attendance:write"),
@@ -72,6 +98,7 @@ router.post(
 );
 
 // Luu diem danh
+
 router.put(
     "/sessions/:courseSessionId/records",
     requirePermission("attendance:write"),
@@ -80,6 +107,7 @@ router.put(
 );
 
 // Tong hop chuyen can lop hoc phan
+
 router.get(
     "/classes/:courseClassId/summary",
     requirePermission("attendance:read"),
@@ -88,7 +116,26 @@ router.get(
 );
 
 // =====================================================
-// SINH VIEN XEM DIEM DANH
+// 4. QUAN LY LOP HOC PHAN TICH HOP
+// =====================================================
+
+// Lay danh sach sinh vien, buoi hoc,
+// diem danh va diem thanh phan.
+
+router.get(
+    "/classes/:courseClassId/management",
+
+    requireRole("admin", "instructor"),
+
+    requirePermission("attendance:read"),
+
+    requirePermission("academic:read"),
+
+    courseManagementController.getCourseManagement
+);
+
+// =====================================================
+// 5. SINH VIEN XEM DIEM DANH
 // =====================================================
 
 router.get(
@@ -99,19 +146,29 @@ router.get(
     controller.getStudentAttendance
 );
 
-module.exports = router;
+// =====================================================
+// 6. MIDDLEWARE KIEM TRA VAI TRO
+// =====================================================
 
-// Middleware gioi han vai tro cho cac nghiep vu
-// chua duoc tach thanh permission rieng.
 function requireRole(...roles) {
+
     return (req, res, next) => {
+
         if (!roles.includes(req.user?.role)) {
+
             return res.status(403).json({
                 success: false,
-                message: "Ban khong co quyen thuc hien chuc nang nay"
+                message:
+                    "Bạn không có quyền thực hiện chức năng này"
             });
         }
 
         next();
     };
 }
+
+// =====================================================
+// EXPORT
+// =====================================================
+
+module.exports = router;

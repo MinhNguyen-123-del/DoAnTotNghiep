@@ -19,7 +19,7 @@ const createStudent = async (data) => {
     } = data;
 
     // Kiểm tra tài khoản
-    const existingUser = await User.findById(user);
+    const existingUser = await User.findById(user).select("+provisioningToken");
 
     if (!existingUser) {
         throw new Error("Tài khoản người dùng không tồn tại");
@@ -29,8 +29,19 @@ const createStudent = async (data) => {
         throw new Error("Tài khoản phải có vai trò sinh viên");
     }
 
+    if (existingUser.provisioningToken) {
+        throw new Error("Tài khoản đang được khởi tạo");
+    }
+
     if (await StudentProfile.exists({ user: existingUser._id })) {
         throw new Error("Tài khoản đã có hồ sơ sinh viên");
+    }
+
+    // Biểu mẫu quản trị mới gửi đủ khoa/ngành; giữ nguyên hợp đồng cũ khi không gửi.
+    if (data.facultyId || data.majorId || data.administrativeClass) {
+        const student = await require("./student-provision.service").prepareProfile(data, existingUser._id);
+        if (await StudentProfile.exists({ studentCode: student.studentCode })) throw Object.assign(new Error("Mã sinh viên đã tồn tại"), { code: 11000 });
+        return student.save();
     }
 
     // Kiểm tra mã sinh viên

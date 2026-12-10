@@ -8,6 +8,7 @@ const Major = mongoose.model("Major");
 const StudentProfile = mongoose.model("StudentProfile");
 const CourseClass = mongoose.model("CourseClass");
 const CourseEnrollment = mongoose.model("CourseEnrollment");
+const studentAdminService = require("../students/student-admin.service");
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -94,7 +95,7 @@ const validateStudentForClass = (
 // 1. THEM SINH VIEN VAO LOP
 // =====================================================
 
-const addStudentToClass = async (classId, studentId) => {
+const addStudentToClass = async (classId, studentId, actor) => {
     validateId(studentId, "Student ID");
 
     const { administrativeClass, major } =
@@ -111,6 +112,8 @@ const addStudentToClass = async (classId, studentId) => {
         administrativeClass,
         major
     );
+
+    await studentAdminService.validateClassTransfer(student, classId);
 
     if (student.administrativeClass) {
         if (
@@ -129,6 +132,7 @@ const addStudentToClass = async (classId, studentId) => {
         );
     }
 
+    return studentAdminService.auditChange(studentId, actor, "student:class_assign", { targetClassId: administrativeClass._id }, async () => {
     const result = await StudentProfile.findOneAndUpdate(
         {
             _id: studentId,
@@ -153,6 +157,7 @@ const addStudentToClass = async (classId, studentId) => {
     }
 
     return result;
+    });
 };
 
 // =====================================================
@@ -178,7 +183,8 @@ const getStudentsByClass = async (classId) => {
 
 const transferStudent = async (
     studentId,
-    targetClassId
+    targetClassId,
+    actor
 ) => {
     validateId(studentId, "Student ID");
 
@@ -197,6 +203,8 @@ const transferStudent = async (
         major
     );
 
+    await studentAdminService.validateClassTransfer(student, targetClassId);
+
     if (
         String(student.administrativeClass || "") ===
         String(targetClassId)
@@ -207,35 +215,16 @@ const transferStudent = async (
         );
     }
 
-    // Khong cho chuyen lop khi sinh vien con
-    // dang ky lop hoc phan cua lop cu.
-    const enrollments = await CourseEnrollment.find({
-        student: studentId,
-        status: "enrolled"
-    }).select("courseClass");
-
-    if (enrollments.length > 0) {
-        const courseClassIds = enrollments.map(
-            (item) => item.courseClass
-        );
-
-        const conflictingCount =
-            await CourseClass.countDocuments({
-                _id: { $in: courseClassIds },
-                $or: [
-                    { administrativeClass: { $ne: administrativeClass._id } },
-                    { administrativeClass: null }
-                ]
-            });
-
-        if (conflictingCount > 0) {
-            throw createError(
-                "Sinh vien con dang ky hoc phan cua lop khac. Can xu ly dang ky hoc phan truoc khi chuyen lop",
-                409
-            );
-        }
-    }
-
+    // Giu nguyen ghi danh, diem va ke hoach hoc tap khi chuyen lop.
+    return studentAdminService.auditChange(
+        studentId,
+        actor,
+        "student:class_transfer",
+        {
+            previousClassId: student.administrativeClass || null,
+            targetClassId: administrativeClass._id
+        },
+        async () => {
     const result = await StudentProfile.findOneAndUpdate(
         {
             _id: studentId,
@@ -260,6 +249,8 @@ const transferStudent = async (
     }
 
     return result;
+        }
+    );
 };
 
 // =====================================================
@@ -268,7 +259,8 @@ const transferStudent = async (
 
 const removeStudentFromClass = async (
     classId,
-    studentId
+    studentId,
+    actor
 ) => {
     validateId(classId, "Class ID");
     validateId(studentId, "Student ID");
@@ -314,6 +306,7 @@ const removeStudentFromClass = async (
         }
     }
 
+    return studentAdminService.auditChange(studentId, actor, "student:class_remove", { previousClassId: classId }, async () => {
     const result = await StudentProfile.findOneAndUpdate(
         {
             _id: studentId,
@@ -336,6 +329,7 @@ const removeStudentFromClass = async (
     }
 
     return result;
+    });
 };
 
 // =====================================================
@@ -358,6 +352,7 @@ const getCourseClassesByAdministrativeClass = async (
 };
 
 module.exports = {
+    validateStudentForClass,
     addStudentToClass,
     getStudentsByClass,
     transferStudent,

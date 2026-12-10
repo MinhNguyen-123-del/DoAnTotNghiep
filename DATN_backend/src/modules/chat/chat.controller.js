@@ -2,6 +2,8 @@
 const StudentProfile = require("../students/student-profile.model");
 
 const chatService = require("./chat.service");
+const path = require("path");
+const { parseDocumentBuffer } = require("./knowledge/document-parser.service");
 
 const {
     validatePagination
@@ -42,12 +44,23 @@ const sendMessage = async (req, res) => {
     try {
         const student = await getAuthenticatedStudent(req);
 
-        const { question, conversationId } = req.validatedChat;
+        const { question, conversationId, documentId } = req.validatedChat;
+
+        let attachment = null;
+        if (req.file) {
+            try {
+                const fileType = path.extname(req.file.originalname).slice(1).toLowerCase();
+                attachment = { name: path.basename(req.file.originalname).slice(0, 200), text: await parseDocumentBuffer(req.file.buffer, fileType) };
+            } catch (error) { error.statusCode = 400; throw error; }
+        }
 
         const result = await chatService.sendMessage({
             studentId: student._id,
+            userId: student.user,
             question,
-            conversationId
+            conversationId,
+            documentId,
+            attachment
         });
 
         return res.status(200).json({

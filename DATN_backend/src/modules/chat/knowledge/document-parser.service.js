@@ -122,7 +122,28 @@ const parseDocument = async (filePath, fileType) => {
     }
 };
 
+// Tài liệu đính kèm chatbot chỉ tồn tại trong bộ nhớ của yêu cầu.
+const parseDocumentBuffer = async (buffer, fileType) => {
+    if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error("Tệp rỗng hoặc không hợp lệ.");
+    let text;
+    if (fileType === "pdf") {
+        if (buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("Nội dung PDF không hợp lệ.");
+        text = (await pdfParse(buffer)).text;
+    } else if (fileType === "docx") {
+        if (buffer.subarray(0, 2).toString() !== "PK") throw new Error("Nội dung DOCX không hợp lệ.");
+        text = (await mammoth.extractRawText({ buffer })).value;
+    } else if (fileType === "txt") {
+        if (buffer.includes(0)) throw new Error("Nội dung TXT không hợp lệ.");
+        text = buffer.toString("utf8");
+    } else throw new Error("Định dạng tài liệu không được hỗ trợ.");
+    text = cleanText(text);
+    if (!text) throw new Error("Không trích xuất được văn bản từ tài liệu.");
+    if (text.length > 80000) throw new Error("Nội dung tài liệu quá dài; vui lòng chọn tài liệu dưới 80.000 ký tự.");
+    return text;
+};
+
 module.exports = {
     parseDocument,
+    parseDocumentBuffer,
     cleanText
 };

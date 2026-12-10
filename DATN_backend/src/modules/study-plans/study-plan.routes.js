@@ -5,313 +5,763 @@ const router = express.Router();
 const authenticate = require("../../middlewares/auth.middleware");
 
 const {
-  requirePermission
+    requirePermission
 } = require("../../middlewares/permission.middleware");
 
 const {
-  checkStudentAccess
+    checkStudentAccess
 } = require("../../middlewares/student-access.middleware");
 
 const studyPlanController = require("./study-plan.controller");
 const validation = require("./study-plan.validation");
+
+const Semester = require("../academic/models/semester.model");
+const StudentProfile = require("../students/student-profile.model");
+const CurriculumSubject = require("../curriculums/curriculum-subject.model");
 
 // ======================================================
 // 1. VALIDATION
 // ======================================================
 
 const validate = (schema, source = "body") => {
-  return (req, res, next) => {
-    const { error, value } = schema.validate(req[source], {
-      abortEarly: false,
-      stripUnknown: true,
-      convert: true
-    });
+    return (req, res, next) => {
+        const { error, value } = schema.validate(req[source], {
+            abortEarly: false,
+            stripUnknown: true,
+            convert: true
+        });
 
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: "Dữ liệu không hợp lệ",
-        errors: error.details.map(item => item.message)
-      });
-    }
+        if (error) {
+            return res.status(400).json({
+                success: false,
+                message: "Dữ liệu không hợp lệ",
+                errors: error.details.map(item => item.message)
+            });
+        }
 
-    req[source] = value;
-    next();
-  };
+        req[source] = value;
+
+        next();
+    };
 };
 
 // ======================================================
 // 2. AUTHENTICATION
 // ======================================================
 
-// Tat ca API phai dang nhap
+// Tất cả API phải đăng nhập
 router.use(authenticate);
 
 // ======================================================
 // 3. ROLE + OWNERSHIP
 // ======================================================
 
-// Gioi han vai tro
+// Giới hạn vai trò
 const allowRoles = (...roles) => {
-  return (req, res, next) => {
-    if (!roles.includes(req.user?.role)) {
-      return res.status(403).json({
-        success: false,
-        message: "Ban khong co quyen truy cap chuc nang nay"
-      });
-    }
+    return (req, res, next) => {
 
-    next();
-  };
+        if (!roles.includes(req.user?.role)) {
+            return res.status(403).json({
+                success: false,
+                message: "Bạn không có quyền truy cập chức năng này"
+            });
+        }
+
+        next();
+    };
 };
 
-// Chi Admin hoac chinh sinh vien duoc chinh sua
+// Chỉ Admin hoặc chính sinh viên được chỉnh sửa
 const requirePlanOwnerOrAdmin = (req, res, next) => {
-  if (req.user.role === "admin") {
-    return next();
-  }
 
-  if (
-    req.user.role === "student" &&
-    req.targetStudent?.user &&
-    String(req.targetStudent.user) === String(req.user.userId)
-  ) {
-    return next();
-  }
+    if (req.user.role === "admin") {
+        return next();
+    }
 
-  return res.status(403).json({
-    success: false,
-    message: "Ban khong co quyen chinh sua ke hoach hoc tap nay"
-  });
+    if (
+        req.user.role === "student" &&
+        req.targetStudent?.user &&
+        String(req.targetStudent.user) ===
+        String(req.user.userId)
+    ) {
+        return next();
+    }
+
+    return res.status(403).json({
+        success: false,
+        message: "Bạn không có quyền chỉnh sửa kế hoạch học tập này"
+    });
 };
 
-// Quyen xem
-// Admin: xem tat ca
-// Advisor: xem sinh vien lop chu nhiem
-// Student: xem chinh minh
+// Quyền xem kế hoạch
 const studyPlanReadAccess = [
-  allowRoles("admin", "advisor", "student"),
-  requirePermission("academic:read"),
-  checkStudentAccess()
+    allowRoles("admin", "advisor", "student"),
+    requirePermission("academic:read"),
+    checkStudentAccess()
 ];
 
-// Quyen ghi tam thoi
-// Se thay bang study-plan:write sau khi cap nhat seed RBAC
+// Quyền chỉnh sửa kế hoạch
 const studyPlanWriteAccess = [
-  allowRoles("admin", "student"),
-  checkStudentAccess(),
-  requirePlanOwnerOrAdmin
+    allowRoles("admin", "student"),
+    checkStudentAccess(),
+    requirePlanOwnerOrAdmin
 ];
-// Kiểm tra quyền cập nhật trạng thái môn học dự kiến
-const checkPlannedCourseUpdatePermission = (req, res, next) => {
-  const role = req.user?.role;
-  const status = req.body?.status;
 
-  // Admin được cập nhật mọi trạng thái hợp lệ
-  if (role === "admin") {
-    return next();
-  }
+// Quyền đăng ký học phần của sinh viên
+const registrationStudentAccess = [
+    allowRoles("student"),
+    checkStudentAccess(),
+    requirePlanOwnerOrAdmin
+];
 
-  // Advisor chỉ được phê duyệt hoặc từ chối
-  // Quyền quản lý sinh viên được checkStudentAccess kiểm tra
-  if (role === "advisor") {
-    if (["approved", "rejected"].includes(status)) {
-      return next();
+// Quyền xét duyệt của cố vấn và Admin
+const registrationReviewAccess = [
+    allowRoles("admin", "advisor"),
+    requirePermission("academic:read"),
+    checkStudentAccess()
+];
+
+// Quyền sử dụng AI lập kế hoạch
+const studyAIStudentAccess = [
+    allowRoles("student"),
+    requirePermission("academic:read"),
+    checkStudentAccess(),
+    requirePlanOwnerOrAdmin
+];
+
+// ======================================================
+// 4. DU LIEU HO TRO LAP KE HOACH HOC TAP
+// ======================================================
+
+// Lấy danh sách học kỳ và học phần theo CTĐT
+router.get(
+    "/students/:studentId/options",
+
+    validate(validation.studentIdParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    async (req, res) => {
+        try {
+
+            const student = await StudentProfile
+                .findById(req.params.studentId)
+                .select("curriculum curriculumVersion")
+                .lean();
+
+            if (!student) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Không tìm thấy sinh viên"
+                });
+            }
+
+            const [semesters, curriculumSubjects] =
+                await Promise.all([
+
+                    Semester.find({ isDeleted: { $ne: true } })
+                        .select(
+                            "semesterCode semesterName academicYear startDate endDate status"
+                        )
+                        .sort({
+                            startDate: -1
+                        })
+                        .lean(),
+
+                    student.curriculum
+
+                        ? CurriculumSubject.find({
+                            curriculum: student.curriculum,
+
+                            curriculumVersion:
+                                student.curriculumVersion || null
+                        })
+                            .populate(
+                                "subject",
+                                "subjectCode subjectName credits"
+                            )
+                            .lean()
+
+                        : Promise.resolve([])
+
+                ]);
+
+            const subjects = curriculumSubjects
+
+                .filter(item => item.subject)
+
+                .map(item => ({
+                    _id: item.subject._id,
+
+                    subjectCode:
+                        item.subject.subjectCode,
+
+                    subjectName:
+                        item.subject.subjectName,
+
+                    credits: item.credits,
+
+                    isRequired: item.isRequired,
+
+                    group: item.group,
+
+                    recommendedSemester:
+                        item.recommendedSemester,
+
+                    requirementType:
+                        item.requirementType
+                }))
+
+                .sort((a, b) => {
+
+                    const semesterDifference =
+                        (a.recommendedSemester ?? 999) -
+                        (b.recommendedSemester ?? 999);
+
+                    if (semesterDifference !== 0) {
+                        return semesterDifference;
+                    }
+
+                    return String(a.subjectCode || "")
+                        .localeCompare(
+                            String(b.subjectCode || "")
+                        );
+                });
+
+            return res.status(200).json({
+                success: true,
+
+                message: "Lấy dữ liệu lập kế hoạch thành công",
+
+                data: {
+                    semesters,
+
+                    subjects,
+
+                    hasCurriculum:
+                        Boolean(student.curriculum),
+
+                    curriculum:
+                        student.curriculum || null,
+
+                    curriculumVersion:
+                        student.curriculumVersion || null
+                }
+            });
+
+        } catch (error) {
+
+            return res.status(500).json({
+                success: false,
+                message:
+                    error.message ||
+                    "Không thể lấy dữ liệu lập kế hoạch"
+            });
+
+        }
     }
+);
 
-    return res.status(403).json({
-      success: false,
-      message: "Cố vấn chỉ được phê duyệt hoặc từ chối môn học"
+// ======================================================
+// 5. HOC LAI, HOC CAI THIEN VA TU CHON
+// ======================================================
+
+// Danh sách học phần học lại và cải thiện
+router.get(
+    "/students/:studentId/registration-candidates",
+
+    validate(validation.studentIdParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getRegistrationCandidates
+);
+
+// Danh sách học phần tự chọn
+router.get(
+    "/students/:studentId/elective-candidates",
+
+    validate(validation.studentIdParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getElectiveCandidates
+);
+
+// Dự báo GPA cải thiện
+router.post(
+    "/students/:studentId/improvement-forecast",
+
+    validate(validation.studentIdParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    validate(validation.improvementForecastSchema),
+
+    studyPlanController.forecastImprovementGPA
+);
+
+// ======================================================
+// 6. QUAN LY KE HOACH HOC TAP
+// ======================================================
+
+// Tạo kế hoạch học tập
+router.post(
+    "/students/:studentId",
+
+    validate(validation.studentIdParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    validate(validation.createStudyPlanSchema),
+
+    studyPlanController.createStudyPlan
+);
+
+// Lấy danh sách kế hoạch
+router.get(
+    "/students/:studentId",
+
+    validate(validation.studentIdParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudyPlans
+);
+
+// Lấy chi tiết kế hoạch
+router.get(
+    "/students/:studentId/:studyPlanId",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudyPlanDetail
+);
+
+// Cập nhật kế hoạch
+router.patch(
+    "/students/:studentId/:studyPlanId",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    validate(validation.updateStudyPlanSchema),
+
+    studyPlanController.updateStudyPlan
+);
+
+// Xóa kế hoạch
+router.delete(
+    "/students/:studentId/:studyPlanId",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    studyPlanController.deleteStudyPlan
+);
+
+// ======================================================
+// 7. HOC PHAN DU KIEN
+// ======================================================
+
+// Giữ API đọc học phần dự kiến cũ
+router.get(
+    "/students/:studentId/:studyPlanId/courses",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getPlannedCourses
+);
+
+// Vô hiệu hóa nghiệp vụ ghi học phần cũ
+const legacyCourseMutationDisabled = (req, res) => {
+
+    return res.status(410).json({
+        success: false,
+
+        message:
+            "Vui lòng sử dụng chức năng đăng ký học lại, " +
+            "học cải thiện và học phần tự chọn mới."
     });
-  }
 
-  // Student chỉ được chuyển về planned hoặc hủy
-  if (role === "student") {
-    if (["planned", "cancelled"].includes(status)) {
-      return next();
-    }
-
-    return res.status(403).json({
-      success: false,
-      message: "Sinh viên không được tự phê duyệt hoặc từ chối môn học"
-    });
-  }
-
-  return res.status(403).json({
-    success: false,
-    message: "Bạn không có quyền cập nhật môn học"
-  });
 };
-// ======================================================
-// 4. QUAN LY KE HOACH HOC TAP
-// ======================================================
 
-// Tao ke hoach
 router.post(
-  "/students/:studentId",
-  validate(validation.studentIdParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  validate(validation.createStudyPlanSchema),
-  studyPlanController.createStudyPlan
+    "/students/:studentId/:studyPlanId/courses",
+
+    legacyCourseMutationDisabled
 );
 
-// Lay danh sach ke hoach
-router.get(
-  "/students/:studentId",
-  validate(validation.studentIdParamsSchema, "params"),
-  ...studyPlanReadAccess,
-  studyPlanController.getStudyPlans
-);
-
-// Lay chi tiet ke hoach
-router.get(
-  "/students/:studentId/:studyPlanId",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanReadAccess,
-  studyPlanController.getStudyPlanDetail
-);
-
-// Cap nhat ke hoach
 router.patch(
-  "/students/:studentId/:studyPlanId",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  validate(validation.updateStudyPlanSchema),
-  studyPlanController.updateStudyPlan
+    "/students/:studentId/:studyPlanId/courses/:plannedCourseId",
+
+    legacyCourseMutationDisabled
 );
 
-// Xoa ke hoach
 router.delete(
-  "/students/:studentId/:studyPlanId",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  studyPlanController.deleteStudyPlan
+    "/students/:studentId/:studyPlanId/courses/:plannedCourseId",
+
+    legacyCourseMutationDisabled
 );
 
 // ======================================================
-// 5. MON HOC DU KIEN
+// 8. QUAN LY CONG VIEC VA DEADLINE
 // ======================================================
 
-// Them mon hoc
+// Tạo công việc
 router.post(
-  "/students/:studentId/:studyPlanId/courses",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  validate(validation.addPlannedCourseSchema),
-  studyPlanController.addPlannedCourse
+    "/students/:studentId/:studyPlanId/tasks",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    validate(validation.createTaskSchema),
+
+    studyPlanController.createTask
 );
 
-// Lay danh sach mon hoc
+// Lấy danh sách công việc
 router.get(
-  "/students/:studentId/:studyPlanId/courses",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanReadAccess,
-  studyPlanController.getPlannedCourses
+    "/students/:studentId/:studyPlanId/tasks",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getTasks
 );
 
-// Cap nhat mon hoc
+// Cập nhật công việc
 router.patch(
-  "/students/:studentId/:studyPlanId/courses/:plannedCourseId",
+    "/students/:studentId/:studyPlanId/tasks/:taskId",
 
-  validate(validation.plannedCourseParamsSchema, "params"),
+    validate(validation.taskParamsSchema, "params"),
 
-  // Chỉ Admin, Advisor và Student được truy cập
-  allowRoles("admin", "advisor", "student"),
+    ...studyPlanWriteAccess,
 
-  // Kiểm tra sinh viên có thuộc phạm vi được phép hay không
-  checkStudentAccess(),
+    validate(validation.updateTaskSchema),
 
-  // Kiểm tra dữ liệu đầu vào
-  validate(validation.updatePlannedCourseSchema),
-
-  // Kiểm tra quyền thay đổi trạng thái
-  checkPlannedCourseUpdatePermission,
-
-  studyPlanController.updatePlannedCourse
+    studyPlanController.updateTask
 );
 
-// Huy mon hoc
+// Xóa công việc
 router.delete(
-  "/students/:studentId/:studyPlanId/courses/:plannedCourseId",
-  validate(validation.plannedCourseParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  studyPlanController.removePlannedCourse
+    "/students/:studentId/:studyPlanId/tasks/:taskId",
+
+    validate(validation.taskParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    studyPlanController.deleteTask
 );
 
 // ======================================================
-// 6. CONG VIEC
+// 9. MUC TIEU HOC TAP
 // ======================================================
 
-// Tao cong viec
+// Tạo mục tiêu
 router.post(
-  "/students/:studentId/:studyPlanId/tasks",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  validate(validation.createTaskSchema),
-  studyPlanController.createTask
+    "/students/:studentId/:studyPlanId/goals",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    validate(validation.createStudyGoalSchema),
+
+    studyPlanController.createStudyGoal
 );
 
-// Lay danh sach cong viec
+// Lấy danh sách mục tiêu
 router.get(
-  "/students/:studentId/:studyPlanId/tasks",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanReadAccess,
-  studyPlanController.getTasks
+    "/students/:studentId/:studyPlanId/goals",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudyGoals
 );
 
-// Cap nhat cong viec
+// Cập nhật mục tiêu
 router.patch(
-  "/students/:studentId/:studyPlanId/tasks/:taskId",
-  validate(validation.taskParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  validate(validation.updateTaskSchema),
-  studyPlanController.updateTask
+    "/students/:studentId/:studyPlanId/goals/:goalId",
+
+    validate(validation.studyGoalParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    validate(validation.updateStudyGoalSchema),
+
+    studyPlanController.updateStudyGoal
 );
 
-// Xoa cong viec
+// Xóa mục tiêu
 router.delete(
-  "/students/:studentId/:studyPlanId/tasks/:taskId",
-  validate(validation.taskParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  studyPlanController.deleteTask
+    "/students/:studentId/:studyPlanId/goals/:goalId",
+
+    validate(validation.studyGoalParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    studyPlanController.deleteStudyGoal
 );
 
 // ======================================================
-// 7. MUC TIEU HOC TAP
+// 10. QUAN LY LICH TU HOC CA NHAN
 // ======================================================
 
-// Tao muc tieu
+// Lấy danh sách lịch tự học
+router.get(
+    "/students/:studentId/:studyPlanId/schedules",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudySchedules
+);
+
+// Tạo lịch tự học
 router.post(
-  "/students/:studentId/:studyPlanId/goals",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  validate(validation.createStudyGoalSchema),
-  studyPlanController.createStudyGoal
+    "/students/:studentId/:studyPlanId/schedules",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    validate(validation.createScheduleSchema),
+
+    studyPlanController.createStudySchedule
 );
 
-// Lay danh sach muc tieu
+// Thống kê lịch tự học
 router.get(
-  "/students/:studentId/:studyPlanId/goals",
-  validate(validation.studyPlanParamsSchema, "params"),
-  ...studyPlanReadAccess,
-  studyPlanController.getStudyGoals
+    "/students/:studentId/:studyPlanId/schedules/summary",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudyScheduleSummary
 );
 
-// Cap nhat muc tieu
+// Lấy chi tiết lịch tự học
+router.get(
+    "/students/:studentId/:studyPlanId/schedules/:eventId",
+
+    validate(validation.scheduleParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudyScheduleDetail
+);
+
+// Cập nhật lịch tự học
 router.patch(
-  "/students/:studentId/:studyPlanId/goals/:goalId",
-  validate(validation.studyGoalParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  validate(validation.updateStudyGoalSchema),
-  studyPlanController.updateStudyGoal
+    "/students/:studentId/:studyPlanId/schedules/:eventId",
+
+    validate(validation.scheduleParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    validate(validation.updateScheduleSchema),
+
+    studyPlanController.updateStudySchedule
 );
 
-// Xoa muc tieu
+// Xóa lịch tự học
 router.delete(
-  "/students/:studentId/:studyPlanId/goals/:goalId",
-  validate(validation.studyGoalParamsSchema, "params"),
-  ...studyPlanWriteAccess,
-  studyPlanController.deleteStudyGoal
+    "/students/:studentId/:studyPlanId/schedules/:eventId",
+
+    validate(validation.scheduleParamsSchema, "params"),
+
+    ...studyPlanWriteAccess,
+
+    studyPlanController.deleteStudySchedule
+);
+
+// ======================================================
+// 11. DANG KY HOC LAI, CAI THIEN VA TU CHON
+// ======================================================
+
+const registrationPath =
+    "/students/:studentId/:studyPlanId/registrations";
+
+// Lấy danh sách yêu cầu đăng ký
+router.get(
+    registrationPath,
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getRegistrations
+);
+
+// Tạo yêu cầu đăng ký
+router.post(
+    registrationPath,
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...registrationStudentAccess,
+
+    validate(validation.createRegistrationSchema),
+
+    studyPlanController.createRegistration
+);
+
+// Lấy chi tiết yêu cầu đăng ký
+router.get(
+    `${registrationPath}/:registrationId`,
+
+    validate(validation.registrationParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getRegistrationDetail
+);
+
+// Chỉnh sửa yêu cầu đăng ký
+router.patch(
+    `${registrationPath}/:registrationId`,
+
+    validate(validation.registrationParamsSchema, "params"),
+
+    ...registrationStudentAccess,
+
+    validate(validation.editRegistrationSchema),
+
+    studyPlanController.editRegistration
+);
+
+// Sinh viên gửi yêu cầu xét duyệt
+router.patch(
+    `${registrationPath}/:registrationId/submit`,
+
+    validate(validation.registrationParamsSchema, "params"),
+
+    ...registrationStudentAccess,
+
+    studyPlanController.submitRegistration
+);
+
+// Cố vấn hoặc Admin xét duyệt
+router.patch(
+    `${registrationPath}/:registrationId/review`,
+
+    validate(validation.registrationParamsSchema, "params"),
+
+    ...registrationReviewAccess,
+
+    validate(validation.reviewRegistrationSchema),
+
+    studyPlanController.reviewRegistration
+);
+
+// Sinh viên rút yêu cầu
+router.patch(
+    `${registrationPath}/:registrationId/cancel`,
+
+    validate(validation.registrationParamsSchema, "params"),
+
+    ...registrationStudentAccess,
+
+    studyPlanController.cancelRegistration
+);
+
+// ======================================================
+// 12. GEMINI AI LAP KE HOACH HOC TAP
+// ======================================================
+
+// Tạo đề xuất bằng Gemini AI
+router.post(
+    "/students/:studentId/:studyPlanId/ai/generate",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyAIStudentAccess,
+
+    validate(validation.generateAIPlanSchema),
+
+    studyPlanController.generateAIStudyPlan
+);
+
+// Lưu đề xuất thành công việc thực tế
+router.post(
+    "/students/:studentId/:studyPlanId/ai/save-tasks",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyAIStudentAccess,
+
+    validate(validation.saveAITasksSchema),
+
+    studyPlanController.saveAIStudyTasks
+);
+
+// ======================================================
+// 13. NHAN XET VA TU VAN CO VAN HOC TAP
+// ======================================================
+
+const studyFeedbackPath =
+    "/students/:studentId/:studyPlanId/feedbacks";
+
+// Lấy danh sách nhận xét
+router.get(
+    studyFeedbackPath,
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudyFeedbacks
+);
+
+// Gửi yêu cầu tư vấn, nhận xét hoặc phản hồi
+router.post(
+    studyFeedbackPath,
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    validate(validation.createStudyFeedbackSchema),
+
+    studyPlanController.createStudyFeedback
+);
+
+// Thống kê nhận xét và tư vấn
+router.get(
+    `${studyFeedbackPath}/summary`,
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudyFeedbackSummary
+);
+
+// ======================================================
+// 14. THONG KE TIEN DO KE HOACH HOC TAP
+// ======================================================
+
+router.get(
+    "/students/:studentId/:studyPlanId/summary",
+
+    validate(validation.studyPlanParamsSchema, "params"),
+
+    ...studyPlanReadAccess,
+
+    studyPlanController.getStudyPlanSummary
 );
 
 // ======================================================

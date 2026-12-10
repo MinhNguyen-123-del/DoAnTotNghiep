@@ -1,0 +1,1458 @@
+
+/* =====================================================
+   1. VỊ TRÍ TRỢ LÝ AI
+===================================================== */
+
+.edutrack-ai {
+    position: fixed;
+    right: 25px;
+    bottom: 25px;
+    z-index: 1000;
+    font-family: inherit;
+}
+
+.edutrack-ai *,
+.edutrack-ai *::before,
+.edutrack-ai *::after {
+    box-sizing: border-box;
+}
+
+.edutrack-ai button {
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.edutrack-ai button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.edutrack-ai button:focus-visible,
+.edutrack-ai summary:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
+}
+
+
+/* =====================================================
+   2. NÚT CHAT NỔI
+===================================================== */
+
+.edutrack-ai-launcher {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 60px;
+    height: 60px;
+
+    border: none;
+    border-radius: 50%;
+
+    color: #ffffff;
+
+    background: linear-gradient(
+        135deg,
+        #2563eb,
+        #17395c
+    );
+
+    box-shadow:
+        0 6px 24px rgba(37, 99, 235, 0.3);
+
+    transition: transform 0.2s;
+}
+
+.edutrack-ai-launcher:hover {
+    transform: translateY(-3px);
+}
+
+
+/* =====================================================
+   3. CỬA SỔ CHAT
+===================================================== */
+
+.edutrack-ai-window {
+    position: absolute;
+
+    right: 0;
+    bottom: 76px;
+
+    width: 420px;
+    max-width: calc(100vw - 32px);
+
+    height: 650px;
+    max-height: calc(100dvh - 125px);
+
+    display: flex;
+    flex-direction: column;
+
+    overflow: hidden;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+
+    background: #ffffff;
+    color: #1e293b;
+
+    box-shadow:
+        0 15px 50px rgba(15, 23, 42, 0.2);
+
+    animation:
+        edutrack-ai-open 0.2s ease-out;
+}
+
+@keyframes edutrack-ai-open {
+
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+}
+
+
+/* =====================================================
+   4. LỚP PHỦ MỞ RỘNG
+===================================================== */
+
+.edutrack-ai-overlay {
+    position: fixed;
+    inset: 0;
+
+    background:
+        rgba(15, 23, 42, 0.4);
+
+    backdrop-filter: blur(3px);
+
+    z-index: 1001;
+}
+
+
+/* =====================================================
+   5. CỬA SỔ CHAT MỞ RỘNG
+===================================================== */
+
+.edutrack-ai-window.edutrack-ai-expanded {
+    position: fixed;
+
+    top: 4dvh;
+    left: 50%;
+    right: auto;
+    bottom: auto;
+
+    width: min(
+        1100px,
+        calc(100vw - 48px)
+    );
+
+    max-width: none;
+
+    height: 92dvh;
+    max-height: none;
+
+    transform: translateX(-50%);
+
+    border-radius: 20px;
+
+    box-shadow:
+        0 20px 60px rgba(15, 23, 42, 0.3);
+
+    animation: none;
+
+    z-index: 1002;
+}
+
+
+/* =====================================================
+   6. HEADER
+===================================================== */
+
+.edutrack-ai-header {
+    display: flex;
+    align-items: center;
+
+    flex-shrink: 0;
+
+    gap: 8px;
+
+    padding: 17px;
+
+    background: linear-gradient(
+        135deg,
+        #142b46,
+        #214d76
+    );
+
+    color: #ffffff;
+}
+
+.edutrack-ai-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 44px;
+    height: 44px;
+
+    border-radius: 13px;
+
+    background:
+        rgba(255, 255, 255, 0.13);
+}
+
+.edutrack-ai-heading {
+    flex: 1;
+    min-width: 0;
+}
+
+.edutrack-ai-heading h3 {
+    margin: 0;
+
+    color: #ffffff;
+
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.edutrack-ai-heading p {
+    margin: 4px 0 0;
+
+    color: #bfdbfe;
+
+    font-size: 11px;
+}
+
+.edutrack-ai-header button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 32px;
+    height: 32px;
+
+    border: none;
+    border-radius: 7px;
+
+    background: transparent;
+    color: #ffffff;
+}
+
+.edutrack-ai-header button:hover {
+    background:
+        rgba(255, 255, 255, 0.15);
+}
+
+.edutrack-ai-expanded .edutrack-ai-header {
+    padding: 18px 24px;
+    gap: 12px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-heading h3 {
+    font-size: 19px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-heading p {
+    font-size: 13px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-header button {
+    width: 38px;
+    height: 38px;
+}
+
+
+/* =====================================================
+   7. THANH CÔNG CỤ
+===================================================== */
+
+.edutrack-ai-toolbar {
+    display: flex;
+    align-items: center;
+
+    flex-wrap: wrap;
+    flex-shrink: 0;
+
+    gap: 8px;
+
+    padding: 12px 15px;
+
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.edutrack-ai-toolbar button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 6px;
+
+    padding: 9px 12px;
+
+    border: 1px solid #dbeafe;
+    border-radius: 8px;
+
+    background: #eff6ff;
+    color: #2563eb;
+
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.edutrack-ai-toolbar button:hover:not(:disabled) {
+    background: #dbeafe;
+}
+
+.edutrack-ai-expanded .edutrack-ai-toolbar {
+    padding: 14px 24px;
+}
+
+
+/* =====================================================
+   8. KHU VỰC NỘI DUNG CHAT
+===================================================== */
+
+.edutrack-ai-chat-area {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+
+    min-height: 0;
+    min-width: 0;
+}
+
+.edutrack-ai-body {
+    flex: 1;
+
+    min-height: 0;
+    min-width: 0;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    padding: 16px;
+
+    background: #f8fafc;
+
+    overscroll-behavior: contain;
+}
+
+.edutrack-ai-body::-webkit-scrollbar {
+    width: 5px;
+}
+
+.edutrack-ai-body::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+
+    border-radius: 10px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-body {
+    padding:
+        28px clamp(20px, 5vw, 65px);
+}
+
+
+/* =====================================================
+   9. GIAO DIỆN CHÀO MỪNG
+===================================================== */
+
+.edutrack-ai-welcome {
+    padding: 15px 5px;
+
+    text-align: center;
+}
+
+.edutrack-ai-welcome-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 72px;
+    height: 72px;
+
+    margin: 0 auto 15px;
+
+    border-radius: 22px;
+
+    background: #e0edff;
+    color: #2563eb;
+}
+
+.edutrack-ai-welcome h3 {
+    margin: 10px 0;
+
+    font-size: 20px;
+    font-weight: 600;
+
+    color: #17395c;
+}
+
+.edutrack-ai-welcome p {
+    margin: 10px 0;
+
+    font-size: 13px;
+    line-height: 1.7;
+
+    color: #64748b;
+}
+
+.edutrack-ai-suggestions {
+    display: flex;
+    flex-direction: column;
+
+    gap: 9px;
+
+    margin-top: 20px;
+}
+
+.edutrack-ai-suggestions button {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    padding: 12px;
+
+    background: #ffffff;
+
+    border: 1px solid #dbeafe;
+    border-radius: 9px;
+
+    color: #2563eb;
+
+    text-align: left;
+
+    font-size: 12px;
+    line-height: 1.5;
+
+    transition: background 0.2s;
+}
+
+.edutrack-ai-suggestions button svg {
+    flex-shrink: 0;
+}
+
+.edutrack-ai-suggestions button:hover:not(:disabled) {
+    background: #eff6ff;
+
+    border-color: #93c5fd;
+}
+
+.edutrack-ai-expanded .edutrack-ai-welcome {
+    max-width: 750px;
+
+    margin: 30px auto;
+}
+
+.edutrack-ai-expanded .edutrack-ai-welcome h3 {
+    font-size: 26px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-welcome p {
+    font-size: 15px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-suggestions {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 12px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-suggestions button {
+    font-size: 14px;
+
+    padding: 16px;
+}
+
+
+/* =====================================================
+   10. TIN NHẮN
+===================================================== */
+
+.edutrack-ai-message {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 8px;
+
+    margin-bottom: 18px;
+
+    min-width: 0;
+}
+
+.edutrack-ai-message.user {
+    flex-direction: row-reverse;
+}
+
+.edutrack-ai-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 30px;
+    height: 30px;
+
+    flex-shrink: 0;
+
+    border-radius: 50%;
+
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.edutrack-ai-message.user .edutrack-ai-avatar {
+    background: #e2e8f0;
+    color: #475569;
+}
+
+.edutrack-ai-bubble {
+    min-width: 0;
+
+    max-width: 88%;
+
+    padding: 12px 14px;
+
+    border: 1px solid #e2e8f0;
+
+    border-radius:
+        4px 14px 14px 14px;
+
+    background: #ffffff;
+
+    font-size: 13px;
+
+    line-height: 1.75;
+
+    white-space: pre-wrap;
+
+    overflow-wrap: anywhere;
+}
+
+.edutrack-ai-message.user .edutrack-ai-bubble {
+    border-color: #2563eb;
+
+    border-radius:
+        14px 4px 14px 14px;
+
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.edutrack-ai-expanded .edutrack-ai-message {
+    gap: 12px;
+
+    margin-bottom: 24px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-avatar {
+    width: 36px;
+    height: 36px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-bubble {
+    padding: 16px 20px;
+
+    font-size: 15px;
+
+    line-height: 1.85;
+}
+
+.edutrack-ai-expanded
+.edutrack-ai-message.assistant
+.edutrack-ai-bubble {
+    flex: 1;
+
+    max-width: 94%;
+}
+
+.edutrack-ai-expanded
+.edutrack-ai-message.user
+.edutrack-ai-bubble {
+    max-width: 78%;
+}
+
+
+/* =====================================================
+   11. HIỂN THỊ MARKDOWN
+===================================================== */
+
+.edutrack-ai-message.assistant
+.edutrack-ai-content {
+    white-space: normal;
+}
+
+.edutrack-ai-content {
+    overflow-wrap: anywhere;
+}
+
+.edutrack-ai-content p {
+    margin: 0 0 12px;
+
+    line-height: 1.8;
+}
+
+.edutrack-ai-content p:last-child {
+    margin-bottom: 0;
+}
+
+.edutrack-ai-content h1,
+.edutrack-ai-content h2,
+.edutrack-ai-content h3,
+.edutrack-ai-content h4 {
+    margin: 16px 0 10px;
+
+    color: #17395c;
+
+    font-weight: 650;
+
+    line-height: 1.5;
+}
+
+.edutrack-ai-content h1 {
+    font-size: 20px;
+}
+
+.edutrack-ai-content h2 {
+    font-size: 18px;
+}
+
+.edutrack-ai-content h3,
+.edutrack-ai-content h4 {
+    font-size: 16px;
+}
+
+.edutrack-ai-content strong {
+    font-weight: 700;
+}
+
+.edutrack-ai-content ul,
+.edutrack-ai-content ol {
+    margin: 10px 0 14px;
+
+    padding-left: 23px;
+}
+
+.edutrack-ai-content ul {
+    list-style-type: disc;
+}
+
+.edutrack-ai-content ol {
+    list-style-type: decimal;
+}
+
+.edutrack-ai-content li {
+    margin: 6px 0;
+
+    padding-left: 2px;
+}
+
+.edutrack-ai-content li::marker {
+    color: #2563eb;
+}
+
+.edutrack-ai-content blockquote {
+    margin: 14px 0;
+
+    padding: 12px 14px;
+
+    border-left: 3px solid #2563eb;
+
+    border-radius: 0 8px 8px 0;
+
+    background: #eff6ff;
+    color: #334155;
+}
+
+.edutrack-ai-content hr {
+    margin: 18px 0;
+
+    border: none;
+
+    border-top: 1px solid #e2e8f0;
+}
+
+.edutrack-ai-content a {
+    color: #2563eb;
+
+    text-decoration: underline;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* =====================================================
+   12. BẢNG BIỂU MARKDOWN
+===================================================== */
+
+.edutrack-ai-content table {
+    display: block;
+
+    max-width: 100%;
+
+    overflow-x: auto;
+
+    margin: 15px 0;
+
+    border-collapse: collapse;
+
+    font-size: inherit;
+}
+
+.edutrack-ai-content th,
+.edutrack-ai-content td {
+    padding: 10px 13px;
+
+    border: 1px solid #e2e8f0;
+
+    text-align: left;
+}
+
+.edutrack-ai-content th {
+    background: #eff6ff;
+
+    color: #17395c;
+
+    font-weight: 600;
+}
+
+.edutrack-ai-content tr:nth-child(even) {
+    background: #f8fafc;
+}
+
+
+/* =====================================================
+   13. HIỂN THỊ CODE
+===================================================== */
+
+.edutrack-ai-content code {
+    padding: 2px 5px;
+
+    border-radius: 4px;
+
+    background: #f1f5f9;
+
+    color: #be123c;
+
+    font-size: 0.9em;
+}
+
+.edutrack-ai-content pre {
+    margin: 12px 0;
+
+    padding: 14px;
+
+    border-radius: 10px;
+
+    background: #142b46;
+    color: #e2e8f0;
+
+    overflow-x: auto;
+
+    white-space: pre;
+}
+
+.edutrack-ai-content pre code {
+    padding: 0;
+
+    background: transparent;
+    color: inherit;
+}
+
+
+/* =====================================================
+   14. THỜI GIAN VÀ SAO CHÉP TIN NHẮN
+===================================================== */
+
+.edutrack-ai-message-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    flex-wrap: wrap;
+
+    gap: 10px;
+
+    margin-top: 12px;
+}
+
+.edutrack-ai-time {
+    display: block;
+
+    margin: 0;
+
+    font-size: 10px;
+
+    color: #94a3b8;
+}
+
+.edutrack-ai-message.user .edutrack-ai-time {
+    color: #dbeafe;
+}
+
+.edutrack-ai-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 5px;
+
+    padding: 5px 8px;
+
+    border: 1px solid transparent;
+    border-radius: 6px;
+
+    background: transparent;
+
+    color: #64748b;
+
+    font-size: 11px;
+}
+
+.edutrack-ai-copy:hover {
+    background: #eff6ff;
+
+    border-color: #dbeafe;
+
+    color: #2563eb;
+}
+
+.edutrack-ai-expanded .edutrack-ai-time {
+    font-size: 12px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-copy {
+    font-size: 12px;
+}
+
+
+/* =====================================================
+   15. NGUỒN THAM KHẢO
+===================================================== */
+
+.edutrack-ai-sources {
+    margin-top: 16px;
+
+    padding: 12px;
+
+    border: 1px solid #dbeafe;
+    border-radius: 9px;
+
+    background: #f8fbff;
+
+    color: #334155;
+
+    font-size: 12px;
+
+    white-space: normal;
+}
+
+.edutrack-ai-sources summary {
+    color: #2563eb;
+
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.edutrack-ai-sources summary svg {
+    display: inline-block;
+
+    margin-right: 6px;
+
+    vertical-align: middle;
+}
+
+.edutrack-ai-source-item {
+    margin-top: 10px;
+
+    padding: 10px;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+
+    background: #ffffff;
+
+    overflow-wrap: anywhere;
+}
+
+.edutrack-ai-source-item strong {
+    color: #17395c;
+}
+
+.edutrack-ai-source-item p {
+    margin: 6px 0 0;
+
+    color: #64748b;
+
+    line-height: 1.65;
+}
+
+.edutrack-ai-source-excerpt {
+    white-space: pre-wrap;
+}
+
+.edutrack-ai-expanded .edutrack-ai-sources {
+    font-size: 13px;
+}
+
+
+/* =====================================================
+   16. NÚT CUỘN ĐẾN TIN NHẮN MỚI NHẤT
+===================================================== */
+
+.edutrack-ai-scroll-bottom {
+    position: absolute;
+
+    bottom: 14px;
+    left: 50%;
+
+    transform: translateX(-50%);
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 38px;
+    height: 38px;
+
+    border: 1px solid #dbeafe;
+    border-radius: 50%;
+
+    background: #ffffff;
+
+    color: #2563eb;
+
+    box-shadow:
+        0 4px 12px rgba(15, 23, 42, 0.15);
+
+    z-index: 2;
+}
+
+.edutrack-ai-scroll-bottom:hover {
+    background: #eff6ff;
+}
+
+
+/* =====================================================
+   17. AI ĐANG XỬ LÝ
+===================================================== */
+
+.edutrack-ai-thinking {
+    display: flex;
+    align-items: center;
+
+    gap: 5px;
+
+    font-size: 11px;
+
+    color: #64748b;
+}
+
+.edutrack-ai-thinking span {
+    width: 6px;
+    height: 6px;
+
+    border-radius: 50%;
+
+    background: #2563eb;
+
+    animation:
+        edutrack-ai-pulse 1s infinite;
+}
+
+.edutrack-ai-thinking span:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.edutrack-ai-thinking span:nth-child(3) {
+    animation-delay: 0.3s;
+
+    margin-right: 5px;
+}
+
+@keyframes edutrack-ai-pulse {
+
+    0%, 100% {
+        opacity: 0.4;
+        transform: translateY(0);
+    }
+
+    50% {
+        opacity: 1;
+        transform: translateY(-4px);
+    }
+
+}
+
+.edutrack-ai-spin {
+    animation:
+        edutrack-ai-rotate 1s linear infinite;
+}
+
+@keyframes edutrack-ai-rotate {
+
+    to {
+        transform: rotate(360deg);
+    }
+
+}
+
+
+/* =====================================================
+   18. KHU VỰC NHẬP CÂU HỎI
+===================================================== */
+
+.edutrack-ai-input-area {
+    flex-shrink: 0;
+
+    padding: 13px;
+
+    border-top: 1px solid #e2e8f0;
+
+    background: #ffffff;
+}
+
+.edutrack-ai-input-box {
+    display: flex;
+    align-items: flex-end;
+
+    gap: 8px;
+
+    padding: 8px;
+
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+}
+
+.edutrack-ai-input-box:focus-within {
+    border-color: #2563eb;
+}
+
+.edutrack-ai-input-box textarea {
+    flex: 1;
+
+    width: 100%;
+    min-width: 0;
+
+    height: 45px;
+    max-height: 100px;
+
+    padding: 5px;
+
+    border: none;
+    outline: none;
+
+    resize: vertical;
+
+    background: transparent;
+
+    color: #1e293b;
+
+    font: inherit;
+
+    font-size: 13px;
+
+    line-height: 1.5;
+}
+
+.edutrack-ai-input-box button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 38px;
+    height: 38px;
+
+    border: none;
+    border-radius: 9px;
+
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.edutrack-ai-input-box button:hover:not(:disabled) {
+    background: #1d4ed8;
+}
+
+.edutrack-ai-footer {
+    display: flex;
+    justify-content: space-between;
+
+    margin-top: 9px;
+
+    color: #94a3b8;
+
+    font-size: 10px;
+}
+
+.edutrack-ai-disclaimer {
+    margin: 6px 0 0;
+
+    color: #64748b;
+
+    font-size: 10px;
+
+    text-align: center;
+}
+
+.edutrack-ai-expanded .edutrack-ai-input-area {
+    padding:
+        18px clamp(20px, 5vw, 65px);
+}
+
+.edutrack-ai-expanded
+.edutrack-ai-input-box textarea {
+    height: 65px;
+
+    font-size: 15px;
+}
+
+.edutrack-ai-expanded
+.edutrack-ai-input-box button {
+    width: 44px;
+    height: 44px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-footer,
+.edutrack-ai-expanded .edutrack-ai-disclaimer {
+    font-size: 12px;
+}
+
+
+/* =====================================================
+   19. LỊCH SỬ HỘI THOẠI
+===================================================== */
+
+.edutrack-ai-history-title {
+    margin: 0 0 16px;
+
+    font-size: 15px;
+    font-weight: 600;
+
+    color: #17395c;
+}
+
+.edutrack-ai-history-item {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    margin-bottom: 10px;
+
+    padding: 10px;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+
+    background: #ffffff;
+}
+
+.edutrack-ai-history-item:hover {
+    border-color: #93c5fd;
+}
+
+.edutrack-ai-history-item.active {
+    border-color: #93c5fd;
+
+    background: #eff6ff;
+}
+
+.edutrack-ai-history-open {
+    display: flex;
+
+    flex: 1;
+
+    min-width: 0;
+
+    align-items: center;
+
+    gap: 10px;
+
+    border: none;
+
+    background: transparent;
+
+    color: #334155;
+
+    text-align: left;
+}
+
+.edutrack-ai-history-open svg {
+    flex-shrink: 0;
+
+    color: #2563eb;
+}
+
+.edutrack-ai-history-open div {
+    min-width: 0;
+}
+
+.edutrack-ai-history-open strong {
+    display: block;
+
+    overflow: hidden;
+
+    text-overflow: ellipsis;
+
+    white-space: nowrap;
+
+    font-size: 12px;
+
+    font-weight: 600;
+}
+
+.edutrack-ai-history-open small {
+    display: block;
+
+    margin-top: 5px;
+
+    color: #94a3b8;
+
+    font-size: 10px;
+}
+
+.edutrack-ai-delete {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    padding: 7px;
+
+    border: none;
+    border-radius: 7px;
+
+    background: transparent;
+
+    color: #94a3b8;
+}
+
+.edutrack-ai-delete:hover:not(:disabled) {
+    background: #fef2f2;
+
+    color: #dc2626;
+}
+
+.edutrack-ai-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 12px;
+
+    margin-top: 15px;
+
+    color: #64748b;
+
+    font-size: 12px;
+}
+
+.edutrack-ai-pagination button {
+    padding: 6px 10px;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+
+    background: #ffffff;
+
+    color: #2563eb;
+}
+
+.edutrack-ai-expanded .edutrack-ai-history-title {
+    font-size: 19px;
+}
+
+.edutrack-ai-expanded .edutrack-ai-history-item {
+    padding: 16px;
+}
+
+.edutrack-ai-expanded
+.edutrack-ai-history-open strong {
+    font-size: 14px;
+}
+
+.edutrack-ai-expanded
+.edutrack-ai-history-open small {
+    font-size: 12px;
+}
+
+
+/* =====================================================
+   20. THÔNG BÁO LỖI
+===================================================== */
+
+.edutrack-ai-error {
+    flex-shrink: 0;
+
+    max-height: 100px;
+
+    overflow-y: auto;
+
+    margin: 10px;
+
+    padding: 10px;
+
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+
+    background: #fef2f2;
+
+    color: #b91c1c;
+
+    font-size: 12px;
+
+    overflow-wrap: anywhere;
+}
+
+.edutrack-ai-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    gap: 12px;
+
+    min-height: 150px;
+
+    color: #94a3b8;
+
+    font-size: 13px;
+}
+
+
+/* =====================================================
+   21. RESPONSIVE ĐIỆN THOẠI
+===================================================== */
+
+@media (max-width: 600px) {
+
+    .edutrack-ai {
+        right: 12px;
+        bottom: 12px;
+    }
+
+    .edutrack-ai-window {
+        width: calc(100vw - 24px);
+
+        max-width: none;
+
+        max-height: calc(100dvh - 95px);
+
+        bottom: 65px;
+    }
+
+    .edutrack-ai-launcher {
+        width: 52px;
+        height: 52px;
+    }
+
+    .edutrack-ai-window.edutrack-ai-expanded {
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+
+        width: auto;
+        height: auto;
+
+        transform: none;
+
+        border-radius: 12px;
+    }
+
+    .edutrack-ai-header,
+    .edutrack-ai-expanded .edutrack-ai-header {
+        padding: 12px;
+
+        gap: 6px;
+    }
+
+    .edutrack-ai-logo {
+        width: 38px;
+        height: 38px;
+    }
+
+    .edutrack-ai-heading h3,
+    .edutrack-ai-expanded .edutrack-ai-heading h3 {
+        font-size: 16px;
+    }
+
+    .edutrack-ai-heading p,
+    .edutrack-ai-expanded .edutrack-ai-heading p {
+        font-size: 10px;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-header button {
+        width: 30px;
+        height: 30px;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-body {
+        padding: 14px;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-bubble {
+        padding: 12px;
+
+        font-size: 14px;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-input-area {
+        padding: 12px;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-suggestions {
+        grid-template-columns: 1fr;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-avatar {
+        width: 28px;
+        height: 28px;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-welcome {
+        margin: 10px auto;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-toolbar {
+        padding: 12px;
+    }
+
+    .edutrack-ai-expanded .edutrack-ai-footer,
+    .edutrack-ai-expanded .edutrack-ai-disclaimer {
+        font-size: 10px;
+    }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .edutrack-ai-window,
+    .edutrack-ai-launcher,
+    .edutrack-ai-thinking span,
+    .edutrack-ai-spin {
+        animation: none;
+        transition: none;
+    }
+
+}

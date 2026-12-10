@@ -63,8 +63,14 @@ export const navigation: Record<
             label: "Kế hoạch học tập",
             icon: ClipboardList
         },
+        { label: "Thư viện học tập", icon: BookOpen },
+        { label: "Trợ lý UniMate AI", icon: BrainCircuit },
         {
-            label: "Lịch học & lịch thi",
+            label: "Trao đổi cố vấn",
+            icon: Users
+        },
+        {
+            label: "Học kỳ & lịch học",
             icon: CalendarDays
         },
         {
@@ -87,12 +93,12 @@ export const navigation: Record<
             icon: Users
         },
         {
-            label: "Điểm danh",
-            icon: CheckCircle2
+            label: "Thông báo",
+            icon: Bell
         },
         {
-            label: "Lịch giảng dạy",
-            icon: CalendarDays
+            label: "Tài khoản",
+            icon: UserRound
         }
     ],
 
@@ -116,7 +122,13 @@ export const navigation: Record<
         {
             label: "Chương trình đào tạo",
             icon: BookOpen
-        }
+        },
+        { label: "Cảnh báo học vụ", icon: ChartNoAxesCombined },
+        { label: "Kế hoạch học tập", icon: ClipboardList },
+        { label: "Duyệt đăng ký học phần", icon: CheckCircle2 },
+        { label: "Tư vấn sinh viên", icon: Users },
+        { label: "Thông báo", icon: Bell },
+        { label: "Tài khoản", icon: UserRound }
     ],
 
     // =================================================

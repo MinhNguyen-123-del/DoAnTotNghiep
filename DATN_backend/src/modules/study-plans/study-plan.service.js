@@ -9,6 +9,7 @@ const StudyGoal = require("./models/study-goal.model");
 
 const StudentProfile = require("../students/student-profile.model");
 const Semester = require("../academic/models/semester.model");
+const { withSemesterLock } = require("../academic/semester-lifecycle.service");
 const Subject = require("../academic/models/subject.model");
 const AcademicRecord = require("../academic/models/academic-record.model");
 const CurriculumSubject = require("../curriculums/curriculum-subject.model");
@@ -65,7 +66,7 @@ const getStudentPlan = async (studentId, studyPlanId) => {
 // ======================================================
 
 // Tạo kế hoạch học tập
-const createStudyPlan = async (data) => {
+const createStudyPlanUnlocked = async (data) => {
   const {
     studentId,
     semesterId,
@@ -86,6 +87,12 @@ const createStudyPlan = async (data) => {
   if (!student.curriculum) {
     throw createError("Sinh viên chưa được gán chương trình đào tạo");
   }
+
+  const CohortSemester = require("../academic/cohort-semester.model");
+  if (!student.curriculumVersion || !await CohortSemester.exists({ curriculumVersion: student.curriculumVersion, semester: semesterId, isDeleted: { $ne: true } })) {
+    throw createError("Học kỳ không thuộc phiên bản chương trình đào tạo của sinh viên", 422);
+  }
+  if (semester.isDeleted || semester.status === "cancelled") throw createError("Học kỳ không còn hiệu lực", 422);
 
   // Mỗi sinh viên chỉ có một kế hoạch cho một học kỳ
   const existingPlan = await StudyPlan.findOne({
@@ -113,6 +120,8 @@ const createStudyPlan = async (data) => {
 };
 
 // Lấy danh sách kế hoạch của sinh viên
+const createStudyPlan = async data => withSemesterLock(data.semesterId, () => createStudyPlanUnlocked(data));
+
 const getStudyPlans = async (studentId) => {
   await getStudent(studentId);
 
@@ -211,7 +220,13 @@ const recalculatePlannedCredits = async (studyPlanId) => {
     {
       $match: {
         studyPlan: new mongoose.Types.ObjectId(studyPlanId),
-        status: { $in: ["planned", "approved"] },
+        status: {
+    $in: [
+        "planned",
+        "pending",
+        "approved"
+    ]
+},
       },
     },
     {
@@ -340,6 +355,7 @@ const addPlannedCourse = async (studentId, studyPlanId, data) => {
   if (!subject) {
     throw createError("Không tìm thấy môn học", 404);
   }
+  if (subject.status !== "active") throw createError("Không thể thêm môn đã ngừng hoạt động vào kế hoạch", 409);
 
   if (!student.curriculum) {
     throw createError(
@@ -646,6 +662,8 @@ const updateTask = async (
     );
   }
 
+  if (task.source === "instructor") throw createError("Bài tập giảng viên chỉ được cập nhật tiến độ qua chức năng bài tập", 403);
+
   const allowedFields = [
     "title",
     "description",
@@ -675,6 +693,7 @@ const deleteTask = async (studentId, studyPlanId, taskId) => {
     _id: taskId,
     student: studentId,
     studyPlan: plan._id,
+    source: { $ne: "instructor" },
   });
 
   if (!task) {
@@ -794,6 +813,235 @@ const deleteStudyGoal = async (
   };
 };
 
+// =====================================================
+// THONG KE TIEN DO KE HOACH HOC TAP
+// =====================================================
+
+const getStudyPlanSummary = async (
+    studentId,
+    studyPlanId
+) => {
+    const plan = await StudyPlan.findOne({
+        _id: studyPlanId,
+        student: studentId
+    }).populate("semester");
+
+    if (!plan) {
+        const error = new Error(
+            "Không tìm thấy kế hoạch học tập"
+        );
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const [goals, tasks, schedules, courses] =
+        await Promise.all([
+            StudyGoal.find({
+                student: studentId,
+                studyPlan: studyPlanId
+            }).lean(),
+
+            Task.find({
+                student: studentId,
+                studyPlan: studyPlanId
+            }).lean(),
+
+            ScheduleEvent.find({
+                student: studentId,
+                studyPlan: studyPlanId,
+                eventType: "self_study"
+            }).lean(),
+
+            PlannedCourse.find({
+                studyPlan: studyPlanId
+            }).lean()
+        ]);
+
+    const now = new Date();
+
+    const rate = (completed, total) =>
+        total > 0
+            ? Math.round(completed / total * 100)
+            : 0;
+
+    // Muc tieu
+
+    const activeGoals = goals.filter(
+        item => item.status !== "cancelled"
+    );
+
+    const completedGoals = activeGoals.filter(
+        item => item.status === "completed"
+    ).length;
+
+    // Cong viec
+
+    const activeTasks = tasks.filter(
+        item => item.status !== "cancelled"
+    );
+
+    const completedTasks = activeTasks.filter(
+        item => item.status === "completed"
+    ).length;
+
+    const overdueTasks = activeTasks.filter(
+        item =>
+            ["todo", "in_progress"].includes(item.status) &&
+            new Date(item.dueDate) < now
+    ).length;
+
+    // Lich tu hoc
+
+    const activeSchedules = schedules.filter(
+        item => item.status !== "cancelled"
+    );
+
+    const completedSchedules = activeSchedules.filter(
+        item => item.status === "completed"
+    ).length;
+
+    const upcomingSchedules = schedules.filter(
+        item =>
+            item.status === "scheduled" &&
+            new Date(item.startTime) >= now
+    ).length;
+
+    // Dang ky hoc lai va cai thien
+
+   const registrations = courses.filter(
+    item =>
+        [
+            "retake",
+            "improvement",
+            "elective"
+        ].includes(item.registrationType)
+);
+
+    const approvedRegistrations = registrations.filter(
+        item => item.status === "approved"
+    );
+
+    const pendingRegistrations = registrations.filter(
+        item => item.status === "pending"
+    );
+
+    const approvedCredits = courses
+        .filter(item => item.status === "approved")
+        .reduce(
+            (sum, item) =>
+                sum + Number(item.creditsSnapshot || 0),
+            0
+        );
+
+    // Tien do tong the
+    // Khong tinh yeu cau dang ky vao tien do hoan thanh
+
+    const totalActivities =
+        activeGoals.length +
+        activeTasks.length +
+        activeSchedules.length;
+
+    const completedActivities =
+        completedGoals +
+        completedTasks +
+        completedSchedules;
+
+    return {
+        plan: {
+            _id: plan._id,
+            planName: plan.planName,
+            status: plan.status,
+            semester: plan.semester,
+            totalPlannedCredits: plan.totalPlannedCredits
+        },
+
+        goals: {
+            total: goals.length,
+            completed: completedGoals,
+
+            active: goals.filter(
+                item => item.status === "active"
+            ).length,
+
+            failed: goals.filter(
+                item => item.status === "failed"
+            ).length,
+
+            completionRate: rate(
+                completedGoals,
+                activeGoals.length
+            )
+        },
+
+        tasks: {
+            total: tasks.length,
+            completed: completedTasks,
+            overdue: overdueTasks,
+
+            todo: tasks.filter(
+                item => item.status === "todo"
+            ).length,
+
+            inProgress: tasks.filter(
+                item => item.status === "in_progress"
+            ).length,
+
+            aiTasks: tasks.filter(
+                item => item.source === "ai"
+            ).length,
+
+            completionRate: rate(
+                completedTasks,
+                activeTasks.length
+            )
+        },
+
+        schedules: {
+            total: schedules.length,
+            completed: completedSchedules,
+            upcoming: upcomingSchedules,
+
+            completionRate: rate(
+                completedSchedules,
+                activeSchedules.length
+            )
+        },
+
+        registrations: {
+            total: registrations.length,
+            pending: pendingRegistrations.length,
+            approved: approvedRegistrations.length,
+
+            rejected: registrations.filter(
+                item => item.status === "rejected"
+            ).length,
+
+            approvedCredits: approvedRegistrations.reduce(
+                (sum, item) =>
+                    sum + Number(item.creditsSnapshot || 0),
+                0
+            )
+        },
+
+        approvedCredits,
+
+        progress: {
+            totalActivities,
+            completedActivities,
+
+            remainingActivities:
+                totalActivities - completedActivities,
+
+            completionRate: rate(
+                completedActivities,
+                totalActivities
+            )
+        },
+
+        calculatedAt: now.toISOString()
+    };
+};
+
 // ======================================================
 // EXPORT SERVICE
 // ======================================================
@@ -823,4 +1071,6 @@ module.exports = {
   getStudyGoals,
   updateStudyGoal,
   deleteStudyGoal,
+
+  getStudyPlanSummary,
 };

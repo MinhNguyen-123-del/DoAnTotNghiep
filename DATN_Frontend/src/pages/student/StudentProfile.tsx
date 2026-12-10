@@ -204,12 +204,11 @@ async function saveProfile() {
     // lay ngay hien tai cua he thong
     const now = new Date();
     //chuyen ngay ve dinh dang YYYY
-    const today=[
-        now.getFullYear(),
-        String(now.getMonth()+1).padStart(2,"0"),
-        String(now.getDate()).padStart(2,"0")
-
-    ].join("_");
+   const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+].join("-");
     //kiem tra ngay sinh ko dc nam trong tuong lai
     if(
         form.dateOfBirth &&

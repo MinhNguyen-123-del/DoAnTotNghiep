@@ -20,6 +20,11 @@ const { authorize } = require(
 
 router.use(authenticate);
 
+router.get("/shifts", authorize("admin", "instructor"), (_req, res) => {
+    const { SHIFT_CONFIG } = require("./schedule.config");
+    res.json({ success: true, data: Object.entries(SHIFT_CONFIG).map(([id, config]) => ({ id: Number(id), ...config })) });
+});
+
 // =====================================================
 // 1. TAO LICH HOC
 // Admin va giang vien phu trach

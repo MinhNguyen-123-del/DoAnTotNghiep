@@ -1,85 +1,40 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
-import { getError } from "../../utils/error";
+import { curriculumError as getError } from "./curriculumError";
 import { CurriculumActions, VersionActions, VersionSubjectActions } from "./CurriculumActions";
 import CurriculumSubjectPicker from "./CurriculumSubjectPicker";
+import CurriculumAllocation from "./CurriculumAllocation";
+import "./AdminPages.css";
 import "./CurriculumPage.css";
 
-type Curriculum = { _id: string; curriculumCode: string; name: string; major?: { name?: string } | null };
-type Version = { _id: string; versionCode: string; name: string; cohort: string; status: string; totalCreditsRequired: number };
-type Subject = { _id: string; subjectCode: string; subjectName: string; credits: number; status: string };
-type VersionDetail = Version & { subjects: { _id: string; subject: Subject | null; credits: number; isRequired: boolean; recommendedSemester?: number | null }[]; creditSummary: { totalListedCredits: number; requiredCredits: number; electiveCredits: number; totalCreditsRequired: number; creditDifference: number } };
-const statusLabels: Record<string, string> = { draft: "Bản nháp", active: "Đang áp dụng", retired: "Ngừng áp dụng", archived: "Lưu trữ" };
+type Faculty={_id:string;name:string};
+type Major={_id:string;name:string;faculty?:Faculty|null};
+type Curriculum={_id:string;curriculumCode:string;name:string;status:string;description?:string;major?:Major|null};
+type Version={_id:string;versionCode:string;name:string;cohort:string;status:string;totalCreditsRequired:number;curriculum?:{_id:string}|string};
+type Subject={_id:string;subjectCode:string;subjectName:string;credits:number;status:string};
+type Entry={_id:string;subject:Subject|null;credits:number;isRequired:boolean;recommendedSemester?:number|null;group?:string};
+type VersionDetail=Version&{subjects:Entry[];prerequisites:{_id:string;subject:Subject|null;prerequisiteSubject:Subject|null;type:string}[];creditSummary:{totalListedCredits:number;requiredCredits:number;electiveCredits:number;totalCreditsRequired:number;creditDifference:number}};
+type Tab="overview"|"versions"|"required"|"elective"|"groups"|"prerequisites";
+const tabs:Record<Tab,string>={overview:"Tổng quan",versions:"Phiên bản",required:"Môn bắt buộc",elective:"Môn tự chọn",groups:"Nhóm tự chọn",prerequisites:"Điều kiện tiên quyết"};
+const statusLabels:Record<string,string>={draft:"Bản nháp",active:"Đang áp dụng",inactive:"Ngừng hoạt động",retired:"Ngừng áp dụng",archived:"Lưu trữ"};
+const curriculumId=(v:Version)=>typeof v.curriculum==="string"?v.curriculum:v.curriculum?._id;
 
-export default function CurriculumPage() {
-  const [programs, setPrograms] = useState<Curriculum[]>([]); const [versions, setVersions] = useState<Version[]>([]); const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [programId, setProgramId] = useState(""); const [versionId, setVersionId] = useState(""); const [detail, setDetail] = useState<VersionDetail | null>(null);
-  const [error, setError] = useState(""); const [loading, setLoading] = useState(true); const [message, setMessage] = useState(""); const [semesterOptions, setSemesterOptions] = useState<number[]>([]);
-  useEffect(() => { let live = true; void Promise.all([api.get<{ data: Curriculum[] }>("/curriculums"), api.get<{ data: Subject[] }>("/curriculums/subjects")]).then(([programResponse, subjectResponse]) => { if (live) { setPrograms(programResponse.data.data); setSubjects(subjectResponse.data.data); } }).catch((e) => { if (live) setError(getError(e)); }).finally(() => { if (live) setLoading(false); }); return () => { live = false; }; }, []);
-  useEffect(() => { if (!programId) return; let live = true; void api.get<{ data: Version[] }>("/curriculums/versions", { params: { curriculum: programId } }).then((r) => { if (live) setVersions(r.data.data); }).catch((e) => { if (live) setError(getError(e)); }); return () => { live = false; }; }, [programId]);
-  useEffect(() => { if (!versionId) return; let live = true; void api.get<{ data: VersionDetail }>(`/curriculums/versions/${versionId}`).then((r) => { if (live) setDetail(r.data.data); }).catch((e) => { if (live) setError(getError(e)); }); return () => { live = false; }; }, [versionId]);
-  useEffect(() => { if (!versionId) return; let live = true; void api.get<{ data: { semesterNumber: number }[] }>(`/curriculum-semester-plans/${versionId}`).then((r) => { if (live) setSemesterOptions(r.data.data.map((item) => item.semesterNumber)); }).catch((e) => { if (live) setError(getError(e)); }); return () => { live = false; }; }, [versionId]);
-  async function refresh() { const list = await api.get<{ data: Curriculum[] }>("/curriculums"); setPrograms(list.data.data); if (programId) { const v = await api.get<{ data: Version[] }>("/curriculums/versions", { params: { curriculum: programId } }); setVersions(v.data.data); } if (versionId) { const d = await api.get<{ data: VersionDetail }>(`/curriculums/versions/${versionId}`); setDetail(d.data.data); } }
-  const issues = !detail ? [] : [
-    ...(detail.totalCreditsRequired <= 0 ? ["Tín chỉ yêu cầu tốt nghiệp phải lớn hơn 0."] : []),
-    ...(!detail.subjects.length ? ["Chưa có môn học."] : []),
-    ...(detail.subjects.some((item) => !item.subject || item.subject.status !== "active") ? ["Có môn đã ngừng hoạt động hoặc không còn tồn tại."] : []),
-    ...(detail.creditSummary.totalListedCredits < detail.totalCreditsRequired ? ["Tổng tín chỉ môn học chưa đủ yêu cầu tốt nghiệp."] : []),
-    ...(detail.creditSummary.requiredCredits > detail.totalCreditsRequired ? ["Tín chỉ bắt buộc vượt yêu cầu tốt nghiệp."] : []),
-  ];
-  const progress = detail && detail.totalCreditsRequired > 0 ? Math.min(100, Math.max(0, detail.creditSummary.totalListedCredits / detail.totalCreditsRequired * 100)) : 0;
-  return (
-    <section className="curriculum-dashboard">
-      <div className="curriculum-toolbar">
-        <div><h2>Chương trình đào tạo</h2><p>Quản lý chương trình, phiên bản và học phần.</p></div>
-        <CurriculumActions programId={programId} programName={programs.find((p) => p._id === programId)?.name ?? ""} onRefresh={refresh} />
-      </div>
-      {error && <p className="form-message" role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
-      {loading ? <p>Đang tải…</p> : (
-        <>
-          <div className="curriculum-filters">
-            <label>Chương trình
-              <select value={programId} onChange={(e) => { setProgramId(e.target.value); setVersions([]); setVersionId(""); setDetail(null); setError(""); }}>
-                <option value="">Chọn chương trình</option>
-                {programs.map((p) => <option key={p._id} value={p._id}>{p.curriculumCode} · {p.name}{p.major?.name ? ` · ${p.major.name}` : ""}</option>)}
-              </select>
-            </label>
-            {programId && <label>Phiên bản
-              <select value={versionId} onChange={(e) => { setVersionId(e.target.value); setDetail(null); setError(""); setMessage(""); }}>
-                <option value="">Chọn phiên bản</option>
-                {versions.map((v) => <option key={v._id} value={v._id}>{v.versionCode} · {v.cohort} · {statusLabels[v.status] ?? v.status}</option>)}
-              </select>
-            </label>}
-          </div>
-          {programId && versions.length === 0 && <p className="curriculum-muted">Chưa có phiên bản cho chương trình này.</p>}
-          {detail && (
-            <>
-              <div className="curriculum-version-header">
-                <div><h3>{detail.name}</h3><p>{detail.versionCode} · {detail.cohort}</p></div>
-                <span className={`curriculum-status curriculum-status--${detail.status}`}>{statusLabels[detail.status] ?? detail.status}</span>
-              </div>
-              <div className="curriculum-metrics">
-                <div><span>Yêu cầu tốt nghiệp</span><strong>{detail.totalCreditsRequired} <small>tín chỉ</small></strong></div>
-                <div><span>Tín chỉ môn học</span><strong>{detail.creditSummary.totalListedCredits} <small>tín chỉ</small></strong></div>
-                <div><span>Học phần</span><strong>{detail.subjects.length} <small>môn</small></strong></div>
-                <div><span>Chênh lệch</span><strong>{detail.creditSummary.creditDifference > 0 ? "+" : ""}{detail.creditSummary.creditDifference} <small>tín chỉ</small></strong></div>
-              </div>
-              <div className="curriculum-progress">
-                <div className="curriculum-progress-heading"><span>Tiến độ xây dựng chương trình</span><strong>{Math.round(progress)}%</strong></div>
-                <progress max="100" value={progress} aria-label="Tín chỉ môn học so với yêu cầu tốt nghiệp" />
-                <p>Bắt buộc: {detail.creditSummary.requiredCredits} tín chỉ · Tự chọn: {detail.creditSummary.electiveCredits} tín chỉ. Tổng môn học có thể vượt yêu cầu do có môn tự chọn.</p>
-              </div>
-              <VersionActions key={`${detail._id}-${detail.totalCreditsRequired}`} version={detail} onRefresh={refresh} issues={issues} />
-              {detail.status === "draft" ? <CurriculumSubjectPicker key={versionId} versionId={versionId} subjects={subjects} assignedIds={detail.subjects.flatMap((item) => item.subject ? [item.subject._id] : [])} onRefresh={refresh} /> : <p className="curriculum-muted">Chỉ phiên bản bản nháp có thể thêm môn học.</p>}
-              <section className="curriculum-section">
-                <div className="curriculum-section-heading"><div><h3>Học phần trong chương trình</h3><p>Danh sách học phần đã lưu trong phiên bản.</p></div><span className="curriculum-count">{detail.subjects.length} học phần</span></div>
-                {detail.subjects.length ? <div className="table-scroll curriculum-table-wrap"><table className="curriculum-table"><thead><tr><th>Mã môn</th><th>Tên môn</th><th>Tín chỉ</th><th>Loại môn</th><th>Học kỳ khuyến nghị</th>{detail.status === "draft" && <th>Thao tác</th>}</tr></thead><tbody>{detail.subjects.map((item) => <tr key={item._id}><td className="curriculum-code">{item.subject?.subjectCode ?? "—"}</td><td>{item.subject?.subjectName ?? "Không tìm thấy môn"}</td><td>{item.credits}</td><td><span className="curriculum-type">{item.isRequired ? "Bắt buộc" : "Tự chọn"}</span></td><td>{item.recommendedSemester ? `Học kỳ ${item.recommendedSemester}` : "Chưa chọn"}</td>{detail.status === "draft" && <td><VersionSubjectActions versionId={versionId} entry={item} onRefresh={refresh} semesterOptions={semesterOptions} /></td>}</tr>)}</tbody></table></div> : <p className="curriculum-empty">Phiên bản chưa có môn học.</p>}
-              </section>
-            </>
-          )}
-        </>
-      )}
-    </section>
-  );
+export default function CurriculumPage(){
+ const [allocating,setAllocating]=useState(false);
+ const [programs,setPrograms]=useState<Curriculum[]>([]);const [allVersions,setAllVersions]=useState<Version[]>([]);const [subjects,setSubjects]=useState<Subject[]>([]);const [programId,setProgramId]=useState("");const [versionId,setVersionId]=useState("");const [detail,setDetail]=useState<VersionDetail|null>(null);const [semesterOptions,setSemesterOptions]=useState<number[]>([]);const [tab,setTab]=useState<Tab>("overview");const [query,setQuery]=useState("");const [faculty,setFaculty]=useState("");const [major,setMajor]=useState("");const [status,setStatus]=useState("");const [error,setError]=useState("");const [loading,setLoading]=useState(true);const [detailLoading,setDetailLoading]=useState(false);
+ useEffect(()=>{const controller=new AbortController();Promise.all([api.get<{data:Curriculum[]}>("/curriculums",{signal:controller.signal}),api.get<{data:Subject[]}>("/curriculums/subjects",{signal:controller.signal}),api.get<{data:Version[]}>("/curriculums/versions",{signal:controller.signal})]).then(([p,s,v])=>{setPrograms(p.data.data);setSubjects(s.data.data);setAllVersions(v.data.data);}).catch(e=>{if(!controller.signal.aborted)setError(getError(e));}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});return()=>controller.abort();},[]);
+ useEffect(()=>{if(!versionId)return;const controller=new AbortController();Promise.all([api.get<{data:VersionDetail}>(`/curriculums/versions/${versionId}`,{signal:controller.signal}),api.get<{data:{semesterNumber:number}[]}>(`/curriculum-semester-plans/${versionId}`,{signal:controller.signal}).catch(e=>{if(!controller.signal.aborted)setError(`Không tải được kế hoạch học kỳ: ${getError(e)}`);return {data:{data:[]}};})]).then(([d,p])=>{setDetail(d.data.data);setSemesterOptions(p.data.data.map(x=>x.semesterNumber));}).catch(e=>{if(!controller.signal.aborted)setError(getError(e));}).finally(()=>{if(!controller.signal.aborted)setDetailLoading(false);});return()=>controller.abort();},[versionId]);
+ async function refresh(){const [p,v]=await Promise.all([api.get<{data:Curriculum[]}>("/curriculums"),api.get<{data:Version[]}>("/curriculums/versions")]);setPrograms(p.data.data);setAllVersions(v.data.data);if(versionId)setDetail((await api.get<{data:VersionDetail}>(`/curriculums/versions/${versionId}`)).data.data);}
+ const program=programs.find(p=>p._id===programId);const versions=allVersions.filter(v=>curriculumId(v)===programId);const faculties=Array.from(new Map(programs.flatMap(p=>p.major?.faculty?[[p.major.faculty._id,p.major.faculty] as const]:[])).values());const majors=Array.from(new Map(programs.flatMap(p=>p.major?[[p.major._id,p.major] as const]:[])).values()).filter(m=>!faculty||m.faculty?._id===faculty);
+ const filtered=programs.filter(p=>(!faculty||p.major?.faculty?._id===faculty)&&(!major||p.major?._id===major)&&(!status||p.status===status)&&`${p.curriculumCode} ${p.name}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+ function selectProgram(id:string){setProgramId(id);setVersionId("");setDetail(null);setTab("overview");setError("");}
+ function selectVersion(id:string){setVersionId(id);setDetail(null);setSemesterOptions([]);setDetailLoading(Boolean(id));setError("");}
+ const issues=!detail?[]:[...(detail.totalCreditsRequired<=0?["Tín chỉ yêu cầu tốt nghiệp phải lớn hơn 0."]:[]),...(!detail.subjects.length?["Chưa có môn học."]:[]),...(detail.subjects.some(item=>!item.subject||item.subject.status!=="active")?["Có môn đã ngừng hoạt động hoặc không còn tồn tại."]:[]),...(detail.creditSummary.totalListedCredits<detail.totalCreditsRequired?["Tổng tín chỉ môn học chưa đủ yêu cầu tốt nghiệp."]:[]),...(detail.creditSummary.requiredCredits>detail.totalCreditsRequired?["Tín chỉ bắt buộc vượt yêu cầu tốt nghiệp."]:[])];
+ const progress=detail&&detail.totalCreditsRequired>0?Math.min(100,Math.max(0,detail.creditSummary.totalListedCredits/detail.totalCreditsRequired*100)):0;
+ const selectedEntries=detail?.subjects.filter(item=>tab==="required"?item.isRequired:!item.isRequired)??[];
+ const groups=detail?.subjects.filter(item=>!item.isRequired).reduce<Record<string,Entry[]>>((acc,item)=>{const key=item.group||"general";(acc[key]??=[]).push(item);return acc;},{})??{};
+ return <div className="curriculum-dashboard admin-page"><section className="academic-panel"><div className="curriculum-toolbar"><div><h2>Chương trình đào tạo</h2><p>Quản lý chương trình, phiên bản và học phần.</p></div><CurriculumActions programId={programId} programName={program?.name??""} programDescription={program?.description??""} onRefresh={refresh}/></div>{error&&<p className="form-message" role="alert">{error}</p>}<div className="admin-stats">{([["Chương trình",programs.length],["Phiên bản",allVersions.length],["Phiên bản đang áp dụng",allVersions.filter(v=>v.status==="active").length]] as const).map(([label,count])=><div className="admin-stat" key={label}><span>{label}</span><strong>{loading||error?"—":count}</strong></div>)}</div><div className="admin-filters"><label>Tìm kiếm<input placeholder="Mã hoặc tên chương trình" value={query} onChange={e=>setQuery(e.target.value)}/></label><label>Khoa<select value={faculty} onChange={e=>{setFaculty(e.target.value);setMajor("");}}><option value="">Tất cả khoa</option>{faculties.map(f=><option key={f._id} value={f._id}>{f.name}</option>)}</select></label><label>Ngành<select value={major} onChange={e=>setMajor(e.target.value)}><option value="">Tất cả ngành</option>{majors.map(m=><option key={m._id} value={m._id}>{m.name}</option>)}</select></label><label>Trạng thái<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">Tất cả</option><option value="active">Đang hoạt động</option><option value="inactive">Ngừng hoạt động</option><option value="archived">Lưu trữ</option></select></label></div>{loading?<p>Đang tải chương trình…</p>:<div className="table-scroll"><table><thead><tr><th>Mã chương trình</th><th>Tên chương trình</th><th>Khoa</th><th>Ngành</th><th>Trạng thái</th><th>Phiên bản</th><th>Thao tác</th></tr></thead><tbody>{filtered.map(p=><tr key={p._id}><td>{p.curriculumCode}</td><td>{p.name}</td><td>{p.major?.faculty?.name??"—"}</td><td>{p.major?.name??"—"}</td><td>{p.status==="active"?"Đang hoạt động":statusLabels[p.status]??p.status}</td><td>{allVersions.filter(v=>curriculumId(v)===p._id).length}</td><td><button className="admin-link" onClick={()=>selectProgram(p._id)}>Chi tiết</button></td></tr>)}</tbody></table>{!error&&!filtered.length&&<p>Không có chương trình phù hợp.</p>}</div>}</section>
+ {program&&<section className="academic-panel"><div className="admin-heading"><div><h2>{program.name}</h2><p>{program.curriculumCode} · {program.major?.name??"Chưa chọn ngành"}</p></div><button className="admin-link" onClick={()=>selectProgram("")}>Đóng chi tiết</button></div><div className="admin-tabs">{(Object.entries(tabs) as [Tab,string][]).map(([key,label])=><button key={key} className={tab===key?"secondary":"admin-link"} onClick={()=>setTab(key)}>{label}</button>)}</div>{tab==="overview"&&<><p>{program.description||"Chưa có mô tả."}</p><div className="admin-stats"><div className="admin-stat"><span>Phiên bản</span><strong>{versions.length}</strong></div><div className="admin-stat"><span>Đang áp dụng</span><strong>{versions.filter(v=>v.status==="active").length}</strong></div><div className="admin-stat"><span>Ngành</span><strong>{program.major?.name??"—"}</strong></div></div></>}{tab==="versions"&&<><div className="table-scroll"><table><thead><tr><th>Mã phiên bản</th><th>Tên</th><th>Khóa</th><th>Tín chỉ tốt nghiệp</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{versions.map(v=><tr key={v._id}><td>{v.versionCode}</td><td>{v.name}</td><td>{v.cohort}</td><td>{v.totalCreditsRequired}</td><td>{statusLabels[v.status]??v.status}</td><td><button className="admin-link" onClick={()=>selectVersion(v._id)}>Chọn phiên bản</button></td></tr>)}</tbody></table>{!versions.length&&<p>Chưa có phiên bản.</p>}</div></>}
+ {(tab!=="overview")&&<><label>Phiên bản<select value={versionId} onChange={e=>selectVersion(e.target.value)}><option value="">Chọn phiên bản</option>{versions.map(v=><option key={v._id} value={v._id}>{v.versionCode} · {v.cohort} · {statusLabels[v.status]??v.status}</option>)}</select></label>{detailLoading?<p>Đang tải phiên bản…</p>:detail&&<><div className="curriculum-version-header"><div><h3>{detail.name}</h3><p>{detail.versionCode} · {detail.cohort}</p></div><span className={`curriculum-status curriculum-status--${detail.status}`}>{statusLabels[detail.status]??detail.status}</span></div>{["draft","active"].includes(detail.status)&&<button className="secondary" onClick={()=>setAllocating(true)}>Phân bổ học kỳ</button>}{allocating&&<CurriculumAllocation key={detail._id} versionId={detail._id} versionName={detail.name} entries={detail.subjects} onClose={()=>setAllocating(false)} onRefresh={refresh}/>}<div className="curriculum-metrics"><div><span>Yêu cầu tốt nghiệp</span><strong>{detail.totalCreditsRequired} <small>tín chỉ</small></strong></div><div><span>Tín chỉ môn học</span><strong>{detail.creditSummary.totalListedCredits} <small>tín chỉ</small></strong></div><div><span>Học phần</span><strong>{detail.subjects.length} <small>môn</small></strong></div><div><span>Chênh lệch</span><strong>{detail.creditSummary.creditDifference>0?"+":""}{detail.creditSummary.creditDifference} <small>tín chỉ</small></strong></div></div><div className="curriculum-progress"><div className="curriculum-progress-heading"><span>Tiến độ xây dựng chương trình</span><strong>{Math.round(progress)}%</strong></div><progress max="100" value={progress} aria-label="Tín chỉ môn học so với yêu cầu tốt nghiệp"/><p>Bắt buộc: {detail.creditSummary.requiredCredits} tín chỉ · Tự chọn: {detail.creditSummary.electiveCredits} tín chỉ.</p></div>{tab==="versions"&&<><VersionActions key={`${detail._id}-${detail.totalCreditsRequired}`} version={detail} onRefresh={refresh} issues={issues}/>{detail.status==="draft"?<CurriculumSubjectPicker key={versionId} versionId={versionId} subjects={subjects} assignedIds={detail.subjects.flatMap(item=>item.subject?[item.subject._id]:[])} onRefresh={refresh}/>:<p className="curriculum-muted">Chỉ phiên bản bản nháp có thể thêm môn học.</p>}</>}{(tab==="required"||tab==="elective")&&<section className="curriculum-section"><h3>{tabs[tab]}</h3><div className="table-scroll"><table className="curriculum-table"><thead><tr><th>Mã môn</th><th>Tên môn</th><th>Tín chỉ</th><th>Học kỳ khuyến nghị</th>{detail.status==="draft"&&<th>Thao tác</th>}</tr></thead><tbody>{selectedEntries.map(item=><tr key={item._id}><td>{item.subject?.subjectCode??"—"}</td><td>{item.subject?.subjectName??"Không tìm thấy môn"}</td><td>{item.credits}</td><td>{item.recommendedSemester?`Học kỳ ${item.recommendedSemester}`:"Chưa chọn"}</td>{detail.status==="draft"&&<td><VersionSubjectActions versionId={versionId} entry={item} onRefresh={refresh} semesterOptions={semesterOptions}/></td>}</tr>)}</tbody></table>{!selectedEntries.length&&<p>Chưa có học phần.</p>}</div></section>}{tab==="groups"&&<section className="curriculum-section"><h3>Nhóm tự chọn</h3><p>Nhóm được ghi nhận trên từng học phần; API hiện chưa hỗ trợ quản lý cấu hình nhóm riêng.</p>{Object.entries(groups).map(([name,items])=><div key={name}><h3>{name==="general"?"Nhóm chung":name}</h3><p>{items.length} học phần · {items.reduce((sum,item)=>sum+item.credits,0)} tín chỉ</p></div>)}{!Object.keys(groups).length&&<p>Chưa có học phần tự chọn.</p>}</section>}{tab==="prerequisites"&&<section className="curriculum-section"><h3>Điều kiện tiên quyết</h3><div className="table-scroll"><table className="curriculum-table"><thead><tr><th>Môn học</th><th>Điều kiện</th><th>Loại</th></tr></thead><tbody>{(detail.prerequisites??[]).map(item=><tr key={item._id}><td>{item.subject?.subjectCode} · {item.subject?.subjectName}</td><td>{item.prerequisiteSubject?.subjectCode} · {item.prerequisiteSubject?.subjectName}</td><td>{item.type==="corequisite"?"Song hành":"Tiên quyết"}</td></tr>)}</tbody></table>{!(detail.prerequisites??[]).length&&<p>Chưa có điều kiện tiên quyết.</p>}</div></section>}</>}</>}
+ </section>}</div>;
 }

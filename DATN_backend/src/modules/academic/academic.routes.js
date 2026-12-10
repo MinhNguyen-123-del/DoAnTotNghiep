@@ -4,6 +4,9 @@ const authenticate = require("../../middlewares/auth.middleware");
 const { requirePermission } = require(
     "../../middlewares/permission.middleware"
 );
+const { authorize } = require(
+    "../../middlewares/role.middleware"
+);
 const { checkStudentAccess } = require(
     "../../middlewares/student-access.middleware"
 );
@@ -23,7 +26,15 @@ const router = express.Router();
 
 const protectAcademicRead = [
     authenticate,
+
+    authorize(
+        "admin",
+        "advisor",
+        "student"
+    ),
+
     requirePermission("academic:read"),
+
     checkStudentAccess()
 ];
 
@@ -110,9 +121,9 @@ router.get(
 // GET /api/academic/students/:studentId/exam-eligibility?subjectId=...&semesterId=...
 router.get(
     "/students/:studentId/exam-eligibility",
-    authenticate,
-    requirePermission("academic:read"),
-    checkStudentAccess(),
+
+    protectAcademicRead,
+
     academicController.getExamEligibility
 );
 
@@ -124,11 +135,19 @@ router.get(
 
 router.post(
     "/records",
+
     authenticate,
+
+    authorize("admin"),
+
     requirePermission("academic:write"),
-    checkStudentAccess({ source: "body", field: "student" }),
+
+    checkStudentAccess({
+        source: "body",
+        field: "student"
+    }),
+
     academicController.createAcademicRecord
 );
-
 // Xuất Router để app.js đăng ký
 module.exports = router;
